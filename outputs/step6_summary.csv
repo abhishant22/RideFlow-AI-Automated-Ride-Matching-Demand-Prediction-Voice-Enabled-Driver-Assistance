@@ -1,0 +1,9 @@
+scenario,metric,control,ai,change,change_std,AI better in (of 10),pct_change
+Normal day,Avg rider wait (min),4.37,3.27,-1.1,0.17,10,-25.22
+Normal day,Empty km/driver/day,0.0,38.69,38.69,1.91,10,
+Normal day,Rides/driver/hour,3.4,3.83,0.43,0.13,10,12.52
+Normal day,Unmet %,16.23,5.74,-10.49,3.23,10,-64.64
+Rainy day,Avg rider wait (min),5.66,5.06,-0.59,0.11,10,-10.49
+Rainy day,Empty km/driver/day,0.0,30.55,30.55,1.17,10,
+Rainy day,Rides/driver/hour,4.34,4.61,0.27,0.05,10,6.29
+Rainy day,Unmet %,23.76,18.92,-4.83,0.93,10,-20.34

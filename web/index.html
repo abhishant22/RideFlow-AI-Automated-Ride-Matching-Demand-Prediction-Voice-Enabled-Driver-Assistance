@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CabPilot - AI driver positioning</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Caveat:wght@500..700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{
+  --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+  --brand:#f59e0b; --brand-ink:#78350f; --green:#16a34a; --red:#dc2626; --blue:#2563eb;
+  --purple:#7c3aed; --orange:#ea580c; --dark:#0f172a;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+button{font:inherit;cursor:pointer}
+
+/* ---------- header ---------- */
+header{background:var(--dark);color:#fff;display:flex;align-items:center;gap:18px;padding:10px 18px;flex-wrap:wrap;z-index:1000}
+.brand{font-weight:800;font-size:18px;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+.brand small{font-weight:500;color:#94a3b8;font-size:12px}
+nav{display:flex;background:#1e293b;border-radius:10px;padding:3px}
+nav button{background:none;border:0;color:#cbd5e1;padding:7px 16px;border-radius:8px;font-weight:600}
+nav button.active{background:var(--brand);color:#1c1917}
+.spacer{flex:1}
+.simctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#clock{font-variant-numeric:tabular-nums;font-weight:700;background:#1e293b;padding:7px 12px;border-radius:8px;min-width:104px;text-align:center}
+.btn{border:0;border-radius:9px;padding:8px 14px;font-weight:700;background:#e2e8f0;color:var(--ink)}
+.btn:hover{filter:brightness(.96)}
+.btn.primary{background:var(--brand);color:#1c1917}
+.btn.green{background:var(--green);color:#fff}
+.btn.ghost{background:#334155;color:#e2e8f0}
+.btn.big{padding:13px 18px;font-size:16px;border-radius:12px}
+.btn:disabled{opacity:.5;cursor:default}
+.seg{display:flex;background:#1e293b;border-radius:9px;padding:3px}
+.seg button{background:none;border:0;color:#cbd5e1;padding:5px 11px;border-radius:7px;font-size:13px;font-weight:600}
+.seg button.on{background:#475569;color:#fff}
+#conn{width:9px;height:9px;border-radius:50%;background:#22c55e}
+#conn.off{background:#ef4444}
+
+main{flex:1;min-height:0;position:relative}
+section.tab{display:none;height:100%}
+section.tab.active{display:block}
+
+/* ---------- map ---------- */
+.map{width:100%;height:100%;background:#e5e7eb}
+.leaflet-tile-pane{filter:grayscale(.75) brightness(1.06) contrast(.95)}
+.me-dot{width:22px;height:22px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 0 rgba(37,99,235,.6);animation:pulse 1.8s infinite}
+.me-dot.off{background:#94a3b8;animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.55)}70%{box-shadow:0 0 0 18px rgba(37,99,235,0)}100%{box-shadow:0 0 0 0 rgba(37,99,235,0)}}
+.leaflet-tooltip{font-size:12px;border-radius:8px;border:0;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+
+/* ---------- driver app overlays ---------- */
+.ov{position:absolute;z-index:900}
+.glass{background:rgba(255,255,255,.96);border-radius:16px;box-shadow:0 8px 28px rgba(15,23,42,.18)}
+#statusCard{top:14px;left:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;min-width:270px}
+.avatar{width:42px;height:42px;border-radius:50%;background:var(--brand);display:grid;place-items:center;font-size:22px}
+.st-title{font-weight:800}
+.st-sub{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:2px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+#sideStats{top:14px;right:14px;padding:12px 14px;width:250px}
+.mini{display:flex;gap:10px}
+.mini div{flex:1;text-align:center}
+.mini b{display:block;font-size:22px}
+.mini span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+#feed{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;font-size:12px;color:#334155;max-height:140px;overflow:auto}
+#feed div{padding:3px 0;border-bottom:1px dashed var(--line)}
+#feed div:last-child{border:0}
+#legend{left:14px;bottom:14px;padding:10px 12px;font-size:12px;line-height:1.7}
+.grad{height:8px;border-radius:4px;background:linear-gradient(90deg,#d7191c,#ffd92f,#2ca25f);margin:4px 0 2px;width:150px}
+.lg{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}
+#recWrap{left:50%;transform:translateX(-50%);bottom:18px;width:min(480px,calc(100% - 28px))}
+.rec{padding:18px 18px 16px}
+.rec h3{margin:0 0 2px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--brand-ink)}
+.rec .zone{font-size:26px;font-weight:800;margin:2px 0 10px}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.facts div{background:#f8fafc;border-radius:10px;padding:8px 6px;text-align:center}
+.facts b{display:block;font-size:17px}
+.facts span{font-size:11px;color:var(--muted)}
+.why{font-size:13px;color:#334155;margin-bottom:12px;background:#fffbeb;border-left:4px solid var(--brand);padding:8px 10px;border-radius:6px}
+.btns{display:flex;gap:10px}
+.btns .btn{flex:1}
+.timer{height:4px;background:var(--line);border-radius:2px;margin:0 0 12px;overflow:hidden}
+.timer i{display:block;height:100%;background:var(--brand);width:100%;transition:width .6s linear}
+.calm{padding:16px 18px;display:flex;gap:14px;align-items:center}
+.calm .ic{font-size:30px}
+.calm b{display:block;font-size:16px}
+.calm span{font-size:13px;color:var(--muted)}
+#pausedBanner{top:14px;left:50%;transform:translateX(-50%);background:var(--dark);color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600;display:none}
+#locate{right:14px;bottom:110px;width:44px;height:44px;border-radius:50%;border:0;font-size:20px}
+#toast{position:fixed;top:70px;left:50%;transform:translateX(-50%) translateY(-20px);background:var(--dark);color:#fff;padding:10px 18px;border-radius:12px;font-size:14px;opacity:0;transition:.3s;z-index:3000;pointer-events:none;max-width:90vw}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- ops ---------- */
+#tab-ops{overflow:auto;padding:16px 18px 30px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
+.kpi{background:var(--card);border-radius:14px;padding:14px 16px;box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.kpi span{font-size:12px;color:var(--muted);font-weight:600}
+.kpi b{display:block;font-size:30px;margin-top:2px;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:14px}
+.card{background:var(--card);border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(15,23,42,.08);margin-bottom:14px}
+.card h2{margin:0 0 10px;font-size:15px}
+.card h2 small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
+#opsMapCard{padding:0;overflow:hidden;position:relative;height:520px}
+#opsLegend{position:absolute;left:10px;bottom:10px;z-index:500;padding:8px 10px;font-size:11.5px;line-height:1.6}
+.ctl{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
+.ctl:last-child{border:0}
+.ctl small{display:block;color:var(--muted);font-size:12px}
+.sw{position:relative;width:46px;height:26px;flex:none}
+.sw input{opacity:0;width:0;height:0}
+.sw i{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;transition:.2s;cursor:pointer}
+.sw i:before{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;background:#fff;border-radius:50%;transition:.2s}
+.sw input:checked+i{background:var(--green)}
+.sw input:checked+i:before{transform:translateX(20px)}
+select,input[type=range]{font:inherit}
+select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:#fff;max-width:170px}
+.row{display:flex;gap:8px;align-items:center}
+.chip{display:inline-block;background:#fef3c7;color:var(--brand-ink);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;margin:6px 6px 0 0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:6px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 6px;border-bottom:1px solid #f1f5f9}
+.tag{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.tag.y{background:#dcfce7;color:#166534}.tag.n{background:#fee2e2;color:#991b1b}.tag.p{background:#fef3c7;color:#92400e}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.cmpgrid{display:grid;gap:14px}
+.cmp h4{margin:0 0 6px;font-size:13px}
+.bar{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px}
+.bar i{display:block;height:14px;border-radius:4px}
+.headline{background:#ecfdf5;color:#065f46;padding:10px 12px;border-radius:10px;font-weight:600;margin-bottom:12px}
+.empty{color:var(--muted);font-size:13px}
+.chartlegend{font-size:12px;color:var(--muted);margin-top:4px}
+
+/* ---------- modal ---------- */
+#modal{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;place-items:center;z-index:4000;padding:16px}
+#modal.show{display:grid}
+.mbox{background:#fff;border-radius:20px;max-width:560px;width:100%;padding:26px 26px 22px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.mbox h1{margin:0 0 4px;font-size:24px}
+.mbox p{color:var(--muted);margin:0 0 16px}
+.step{display:flex;gap:12px;margin:12px 0}
+.step .n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--brand);display:grid;place-items:center;font-weight:800}
+.step b{display:block}
+.step span{font-size:13.5px;color:#475569}
+
+/* ---------- nav banner, offer, trip, rider card ---------- */
+#navBanner{top:14px;left:50%;transform:translateX(-50%);background:var(--dark);color:#fff;border-radius:16px;padding:10px 18px 10px 12px;display:none;align-items:center;gap:12px;box-shadow:0 8px 28px rgba(15,23,42,.35);min-width:300px;max-width:min(520px,calc(100% - 560px))}
+#navBanner .narrow{width:44px;height:44px;flex:none;transition:transform .5s}
+#navBanner .nt{font-weight:800;font-size:16px}
+#navBanner .ns{font-size:13px;color:#cbd5e1;margin-top:2px}
+#pausedBanner{top:84px}
+.me-wrap{position:relative;width:40px;height:40px}
+.me-wrap .me-dot{position:absolute;left:9px;top:9px}
+.me-arrow{position:absolute;inset:0;transition:opacity .3s;opacity:0}
+.me-arrow:before{content:"";position:absolute;left:50%;top:-4px;margin-left:-8px;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:14px solid var(--blue)}
+.emoji-icon div{font-size:28px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
+.rider{display:flex;gap:12px;align-items:center;background:#f8fafc;border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.ava{width:44px;height:44px;border-radius:50%;background:#dbeafe;color:#1e40af;font-weight:800;font-size:20px;display:grid;place-items:center;flex:none}
+.rinfo{flex:1;font-size:14px;line-height:1.45}
+.muted{color:var(--muted);font-size:12px}
+.fare{text-align:right;font-weight:800;font-size:22px}
+.fare small{display:block;font-size:11px;font-weight:600;color:var(--muted)}
+.route{font-size:13.5px;margin-bottom:10px}
+.route div{padding:4px 0;display:flex;gap:8px;align-items:flex-start}
+.pin{width:12px;height:12px;border-radius:50%;margin-top:4px;flex:none}
+.pin.g{background:#16a34a}.pin.r{background:#dc2626}
+.steps{display:flex;gap:6px;margin:6px 0 10px}
+.steps span{flex:1;text-align:center;font-size:11.5px;font-weight:700;padding:6px 2px;border-radius:8px;background:#f1f5f9;color:#94a3b8}
+.steps span.done{background:#dcfce7;color:#166534}
+.steps span.active{background:var(--brand);color:#1c1917}
+.live{background:#eff6ff;color:#1e3a8a;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:600;margin-bottom:10px}
+.btn.outline{background:#fff;border:2px solid var(--line)}
+
+/* ---------- driver explorer ---------- */
+.xgrid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:14px}
+.dlist{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.drow{display:grid;grid-template-columns:12px 34px 1fr auto;gap:6px;align-items:center;padding:7px 9px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:13px}
+.drow:hover{background:#f8fafc}.drow.sel{background:#fef3c7}
+.drow .sub{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dhead{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.pill{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.now{border-left:5px solid var(--brand);background:#fffbeb;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:14px}
+.now.trip{border-color:var(--blue);background:#eff6ff}
+.now.empty{border-color:#cbd5e1;background:#f8fafc}
+.now .big{font-size:16px;font-weight:800;margin-bottom:6px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:3px 10px;font-size:13px}
+.kv span:nth-child(odd){color:var(--muted)}
+.dstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.dstats div{background:#f8fafc;border-radius:10px;padding:8px;text-align:center}
+.dstats b{display:block;font-size:20px}.dstats span{font-size:11px;color:var(--muted)}
+.tl div{display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.tl div span:first-child{color:var(--muted);flex:none;width:92px}
+h4.sec{margin:12px 0 6px;font-size:13px}
+label.chk{font-size:12px;color:var(--muted);font-weight:500;margin-left:10px;cursor:pointer}
+
+/* ---------- chat + call ---------- */
+#chat{left:14px;top:98px;bottom:132px;width:350px;display:none;flex-direction:column;overflow:hidden}
+.chead{display:flex;align-items:center;gap:10px;padding:12px 12px 10px;border-bottom:1px solid var(--line)}
+.chead .ava{width:38px;height:38px;font-size:17px}
+.chead .grow{flex:1;line-height:1.3}
+.chead button{border:0;background:#f1f5f9;border-radius:50%;width:34px;height:34px;font-size:15px}
+.curgent{display:none;background:#fef2f2;color:#991b1b;font-size:12.5px;font-weight:700;padding:7px 12px;border-bottom:1px solid #fecaca}
+.cmsgs{flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:7px;background:#f8fafc}
+.bub{max-width:82%;padding:8px 11px;border-radius:14px;font-size:13.5px;line-height:1.35;word-wrap:break-word}
+.bub small{display:block;font-size:10.5px;opacity:.65;margin-top:2px}
+.bub.driver{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
+.bub.rider{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
+.bub.rider.urgent{background:#fef2f2;border-color:#fca5a5;color:#7f1d1d;font-weight:600}
+.bub.system{align-self:center;background:none;color:var(--muted);font-size:12px;text-align:center;max-width:95%}
+.cchips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 2px;border-top:1px solid var(--line);max-height:92px;overflow:auto}
+.cchips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px;font-size:12.5px;font-weight:600}
+.cchips button:hover{background:#f1f5f9}
+.cchips button.danger{border-color:#fca5a5;color:#b91c1c}
+.cchips button.armed{background:#dc2626;color:#fff;border-color:#dc2626}
+.cinput{display:flex;gap:8px;padding:8px 10px 10px}
+.cinput input{flex:1;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font:inherit;font-size:14px}
+.badge{display:none;background:#2563eb;color:#fff;border-radius:999px;font-size:11px;padding:1px 7px;margin-left:6px}
+.badge.show{display:inline-block}.badge.urgent{background:#dc2626;animation:pulse2 1s infinite}
+@keyframes pulse2{50%{opacity:.55}}
+.urgent-tag{display:inline-block;background:#fee2e2;color:#991b1b;border-radius:999px;font-size:11.5px;font-weight:700;padding:2px 9px;margin-top:3px}
+#callModal{position:fixed;inset:0;background:rgba(15,23,42,.72);display:none;place-items:center;z-index:3500}
+#callModal.show{display:grid}
+.cbox{background:#0f172a;color:#fff;border-radius:24px;padding:28px 34px;text-align:center;width:min(340px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.cbox .ava{width:84px;height:84px;font-size:38px;margin:0 auto 12px}
+.cbox h2{margin:0 0 4px}
+#callStatus{color:#94a3b8;font-variant-numeric:tabular-nums;margin-bottom:10px}
+.callline{min-height:44px;background:#1e293b;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:16px;color:#e2e8f0}
+.btn.red{background:#dc2626;color:#fff}
+.dstats{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))!important}
+
+/* ---------- notifications + call options ---------- */
+#notifs{position:absolute;right:14px;bottom:170px;z-index:950;display:flex;flex-direction:column;gap:8px;width:330px;pointer-events:none}
+.notif{pointer-events:auto;display:flex;gap:10px;align-items:flex-start;background:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 8px 28px rgba(15,23,42,.28);cursor:pointer;border-left:5px solid var(--blue);animation:slidein .25s ease-out}
+.notif.urgent{border-left-color:var(--red);background:#fef2f2}
+.notif .ni{font-size:22px}
+.notif .nb{flex:1;font-size:13px;line-height:1.35}
+.notif .nb b{display:block}
+.notif .nb span{color:#334155}
+.notif .nx{border:0;background:none;color:#94a3b8;font-size:14px;cursor:pointer}
+@keyframes slidein{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+.callopts{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.callopts button{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:11px 12px;font-weight:600;font-size:14px;text-align:left}
+.callopts button:hover{background:#334155}
+.row2{display:none;gap:10px;margin-bottom:6px}
+.row2 .btn{flex:1}
+.btn.ghost.on{background:#475569}
+#callNote{margin-top:10px;color:#64748b;font-size:12px}
+@keyframes ringpulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}100%{box-shadow:0 0 0 26px rgba(34,197,94,0)}}
+#callModal.ringing .ava{animation:ringpulse 1.2s infinite}
+
+/* ---------- forecast card ---------- */
+.seg2{display:flex;background:#f1f5f9;border-radius:10px;padding:3px;margin-bottom:10px}
+.seg2 button{flex:1;border:0;background:none;border-radius:8px;padding:8px 6px;font-weight:700;font-size:13px;color:#475569}
+.seg2 button.on{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(15,23,42,.18)}
+.seg2 button:disabled{opacity:.45;cursor:default}
+.warnbox{background:#fffbeb;border-left:4px solid #f59e0b;color:#78350f;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:10px}
+.accrow{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:12.5px}
+.accrow span.n{width:92px;flex:none}
+.accrow i{display:block;height:14px;border-radius:4px}
+
+@media (max-width:900px){
+  #notifs{width:calc(100% - 28px);bottom:200px}
+  #chat{width:calc(100% - 28px)}
+  .xgrid{grid-template-columns:1fr}
+  #navBanner{max-width:calc(100% - 28px);top:84px}
+  .kpis{grid-template-columns:repeat(2,1fr)} .grid{grid-template-columns:1fr}
+  #sideStats{display:none} #statusCard{min-width:0;right:14px}
+  .brand small{display:none}
+}
+/* =====================================================================
+   PLAYFUL TAPE THEME  (lime / grass / orange / pink / yellow / peach)
+   Thick ink outlines, hard offset shadows, torn tape, stickers.
+   Appended after the base styles so it only re-skins; no layout logic changes.
+   ===================================================================== */
+:root{
+  --lime:#c9f227; --lime2:#dcff5c; --grass:#1f9e3c; --ink:#0d4f20; --cocoa:#3b1d0a; --brown:#7c3510;
+  --peach:#ffc6a0; --orange:#ff7a1a; --pink:#ff6fb0; --blush:#ff9ccb; --yellow:#ffd51f; --sky:#56c6ff; --royal:#2a5cff;
+  --paper:#fffaf0;
+  --display:"Bricolage Grotesque","Arial Narrow",system-ui,sans-serif;
+  --cond:"Anton","Impact","Arial Narrow",sans-serif;
+  --hand:"Caveat","Segoe Print","Comic Sans MS",cursive;
+  --bg:var(--peach); --card:var(--paper); --muted:#6b5a3e; --line:#ecd9bd;
+  --brand:var(--yellow); --brand-ink:var(--brown); --green:var(--grass); --red:#e0301e; --blue:var(--royal);
+  --purple:var(--pink); --dark:var(--ink);
+  --shadow:0 4px 0 var(--ink);
+}
+body{font-family:var(--display);background:var(--lime);color:var(--ink);-webkit-font-smoothing:antialiased}
+b,strong{font-weight:800}
+
+/* ---------- header + ribbon ---------- */
+header{background:var(--lime);color:var(--ink);border-bottom:3px solid var(--ink);padding:8px 18px;position:relative}
+.brand{font-family:var(--cond);font-weight:400;font-size:26px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink);gap:10px}
+.brand .badge-logo{width:54px;height:54px;margin:-6px 0 -8px;filter:drop-shadow(0 3px 0 rgba(13,79,32,.35));transition:transform .3s}
+.brand:hover .badge-logo{transform:rotate(-14deg) scale(1.06)}
+.brand small{font-family:var(--hand);font-weight:700;font-size:20px;color:var(--brown);text-transform:none;letter-spacing:0;rotate:-2deg;display:inline-block}
+nav{background:var(--paper);border:2.5px solid var(--ink);border-radius:999px;box-shadow:var(--shadow);padding:3px}
+nav button{color:var(--ink);font-weight:800;font-stretch:85%;text-transform:uppercase;letter-spacing:.05em;font-size:13px;padding:7px 16px;border-radius:999px;transition:background .2s}
+nav button:hover{background:var(--lime2)}
+nav button.active{background:var(--pink);color:var(--ink)}
+#clock{background:var(--paper);color:var(--ink);border:2.5px solid var(--ink);box-shadow:var(--shadow);font-family:var(--cond);font-weight:400;letter-spacing:.06em;font-size:17px;padding:5px 12px}
+.seg{background:var(--paper);border:2.5px solid var(--ink);box-shadow:var(--shadow);border-radius:999px;padding:3px}
+.seg button{color:var(--ink);font-weight:800;border-radius:999px}
+.seg button.on{background:var(--ink);color:var(--lime)}
+#conn{border:2px solid var(--ink);background:var(--grass)} #conn.off{background:var(--red)}
+
+.ribbon{background:var(--ink);border-bottom:3px solid var(--ink);height:26px;overflow:hidden;position:relative;z-index:1001;display:flex;align-items:center;
+  background-image:repeating-linear-gradient(115deg,rgba(255,255,255,.05) 0 10px,transparent 10px 20px)}
+.ribbon-in{display:flex;white-space:nowrap;animation:marq 38s linear infinite;font-family:var(--cond);font-size:14px;letter-spacing:.14em;color:var(--lime);text-transform:uppercase}
+.ribbon-in span{padding:0 14px}.ribbon-in i{font-style:normal;color:var(--yellow);padding:0 4px}
+@keyframes marq{to{transform:translateX(-50%)}}
+
+/* ---------- buttons ---------- */
+.btn{border:2.5px solid var(--ink);border-radius:999px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow);
+  font-weight:800;font-stretch:90%;text-transform:uppercase;letter-spacing:.04em;font-size:13px;padding:8px 16px;transition:transform .12s,box-shadow .12s,background .2s}
+.btn:hover{filter:none;background:var(--lime2);transform:translateY(-1px)}
+.btn:active{transform:translateY(4px);box-shadow:0 0 0 var(--ink)}
+.btn.primary{background:var(--orange);color:var(--ink)}
+.btn.primary:hover{background:#ff8f3d}
+.btn.green{background:var(--grass);color:#fff}.btn.green:hover{background:#26b349}
+.btn.red{background:var(--red);color:#fff}
+.btn.ghost{background:var(--paper);color:var(--ink)} .btn.ghost.on{background:var(--yellow)}
+.btn.big{padding:12px 18px;font-size:15px;border-radius:999px}
+.btn.outline{background:var(--paper);border:2.5px solid var(--ink)}
+.btn:disabled{opacity:.5;transform:none;box-shadow:var(--shadow)}
+
+/* ---------- map ---------- */
+.map{background:#f3e9cf}
+.leaflet-tile-pane{filter:grayscale(.55) sepia(.2) saturate(1.15) brightness(1.04) contrast(.97)}
+.me-dot{background:var(--royal);border:3px solid #fff;outline:2.5px solid var(--ink)}
+.me-dot.off{background:#a89f8a}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(42,92,255,.55)}70%{box-shadow:0 0 0 18px rgba(42,92,255,0)}100%{box-shadow:0 0 0 0 rgba(42,92,255,0)}}
+.leaflet-tooltip{font-family:var(--display);font-size:12px;border:2.5px solid var(--ink);border-radius:12px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow)}
+.leaflet-tooltip-top:before,.leaflet-tooltip-bottom:before,.leaflet-tooltip-left:before,.leaflet-tooltip-right:before{display:none}
+.leaflet-control-zoom a{border:2.5px solid var(--ink)!important;background:var(--paper)!important;color:var(--ink)!important;font-weight:800}
+
+/* ---------- paper cards + torn tape ---------- */
+.glass,.card,.kpi,.mbox{background:var(--paper);border:2.5px solid var(--ink);box-shadow:0 5px 0 var(--ink)}
+.glass{border-radius:18px;backdrop-filter:none}
+.card{border-radius:18px}
+.glass::before,.card::before,.kpi::before{content:"";position:absolute;top:-11px;left:50%;width:74px;height:22px;margin-left:-37px;rotate:-3deg;z-index:3;pointer-events:none;
+  background:repeating-linear-gradient(-62deg,rgba(236,219,169,.92) 0 6px,rgba(246,233,195,.92) 6px 8px);
+  clip-path:polygon(0 8%,4% 0,8% 14%,12% 2%,88% 4%,92% 0,96% 12%,100% 3%,100% 92%,96% 100%,92% 86%,88% 98%,12% 96%,8% 100%,4% 84%,0 94%);
+  box-shadow:0 2px 3px rgba(60,30,0,.25)}
+.card,.kpi{position:relative}
+#statusCard::before{left:22px;margin-left:0;rotate:-8deg;background:repeating-linear-gradient(-62deg,rgba(255,111,176,.85) 0 6px,rgba(255,156,203,.85) 6px 8px)}
+#sideStats::before{background:repeating-linear-gradient(-62deg,rgba(86,198,255,.85) 0 6px,rgba(140,215,255,.85) 6px 8px);rotate:4deg}
+#legend::before{width:56px;margin-left:0;left:16px;rotate:-6deg}
+#recWrap::before{width:96px;margin-left:-48px;rotate:2deg;background:repeating-linear-gradient(-62deg,rgba(201,242,39,.9) 0 6px,rgba(220,255,92,.9) 6px 8px)}
+.ov.glass{overflow:visible}
+#chat::before{display:none}
+
+#statusCard .avatar,.avatar{background:var(--yellow);border:2.5px solid var(--ink)}
+.st-title{font-family:var(--cond);font-weight:400;font-size:20px;letter-spacing:.03em;text-transform:uppercase}
+.st-sub{color:var(--muted);font-weight:600}
+.dot{border:1.5px solid var(--ink)}
+.mini b{font-family:var(--cond);font-weight:400;font-size:26px;letter-spacing:.02em}
+.mini span{font-weight:700;color:var(--muted)}
+#feed{background:linear-gradient(175deg,#fff27a,#ffe345 40%,#fbd52a);border:0;border-radius:4px;padding:10px 12px;margin-top:12px;
+  font-family:var(--hand);font-weight:700;font-size:17px;line-height:1.15;color:#3a3110;rotate:-1deg;box-shadow:0 2px 2px rgba(0,0,0,.1),0 10px 14px -8px rgba(60,40,0,.55)}
+#feed div{border-bottom:1.5px dashed rgba(58,49,16,.3)}
+#feed .empty{color:#6b5a1e}
+#legend{font-weight:600}
+.grad{height:10px;border:2px solid var(--ink);border-radius:99px;background:linear-gradient(90deg,#e0301e,#ffd51f,#1f9e3c)}
+.lg{color:var(--muted);font-weight:700}
+.legend-dot{border:1.5px solid var(--ink)}
+#pausedBanner,#navBanner{border:2.5px solid var(--ink);box-shadow:var(--shadow);background:var(--ink);color:var(--lime)}
+#pausedBanner{font-family:var(--cond);font-weight:400;letter-spacing:.08em;text-transform:uppercase;font-size:14px}
+#navBanner{border-radius:20px}
+#navBanner .nt{font-family:var(--cond);font-weight:400;font-size:20px;letter-spacing:.04em;text-transform:uppercase;color:var(--lime)}
+#navBanner .ns{color:#e8f6c0}
+#locate{background:var(--yellow);border:2.5px solid var(--ink);box-shadow:var(--shadow)}
+#toast{background:var(--ink);color:var(--lime);border:2.5px solid var(--ink);font-weight:700;box-shadow:var(--shadow)}
+
+/* ---------- recommendation / offer / trip card ---------- */
+.rec h3{font-family:var(--hand);font-size:24px;letter-spacing:0;text-transform:none;color:var(--orange);margin:-2px 0 0;rotate:-2deg;display:inline-block}
+.rec .zone{font-family:var(--cond);font-weight:400;font-size:34px;text-transform:uppercase;letter-spacing:.01em;line-height:1.05}
+.timer{height:10px;background:var(--paper);border:2px solid var(--ink);border-radius:99px}
+.timer i{background:repeating-linear-gradient(-45deg,var(--orange) 0 8px,var(--yellow) 8px 16px)}
+.facts div,.dstats div{background:#fff3d6;border:2px solid var(--ink);border-radius:12px}
+.facts b,.dstats b{font-family:var(--cond);font-weight:400;font-size:22px;letter-spacing:.02em}
+.facts span,.dstats span{font-weight:700;color:var(--muted)}
+.why{background:#fff3b0;border:2px solid var(--ink);border-left:6px solid var(--orange);border-radius:10px;color:var(--cocoa);font-weight:600}
+.rider{background:#fff3d6;border:2px solid var(--ink);border-radius:14px}
+.ava{background:var(--sky);color:var(--ink);border:2.5px solid var(--ink);font-family:var(--cond);font-weight:400}
+.fare{font-family:var(--cond);font-weight:400;font-size:28px}
+.fare small{font-family:var(--display);font-weight:700}
+.steps span{background:var(--paper);border:2px solid var(--ink);color:#9c8b6a;border-radius:99px;font-weight:800}
+.steps span.done{background:var(--lime);color:var(--ink)} .steps span.active{background:var(--orange);color:var(--ink)}
+.live{background:#dff3ff;border:2px solid var(--ink);color:var(--ink);border-radius:12px;font-weight:700}
+.pin{border:2px solid var(--ink)} .pin.g{background:var(--lime)} .pin.r{background:var(--pink)}
+.urgent-tag{background:var(--pink);color:var(--ink);border:2px solid var(--ink);font-weight:800}
+.calm .ic{filter:drop-shadow(0 3px 0 rgba(13,79,32,.25))}
+.calm b{font-family:var(--cond);font-weight:400;font-size:22px;text-transform:uppercase;letter-spacing:.03em}
+.calm span{color:var(--muted);font-weight:600}
+.muted{color:var(--muted)}
+
+/* ---------- control room ---------- */
+#tab-ops{background:var(--peach);background-image:radial-gradient(rgba(124,53,16,.09) 1.3px,transparent 1.6px);background-size:18px 18px}
+.kpis{gap:16px;margin-top:6px}
+.kpi{border-radius:16px;padding:14px 16px}
+.kpi:nth-child(1){background:var(--lime);rotate:-1deg}.kpi:nth-child(2){background:var(--yellow);rotate:.8deg}
+.kpi:nth-child(3){background:var(--blush);rotate:-.6deg}.kpi:nth-child(4){background:var(--sky);rotate:1deg}.kpi:nth-child(5){background:var(--orange);rotate:-.8deg}
+.kpi span{color:var(--ink);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.kpi b{font-family:var(--cond);font-weight:400;font-size:42px;letter-spacing:.01em}
+.card h2{font-family:var(--cond);font-weight:400;font-size:22px;text-transform:uppercase;letter-spacing:.03em}
+.card h2 small{font-family:var(--hand);font-size:19px;text-transform:none;letter-spacing:0;color:var(--brown);font-weight:700}
+#opsMapCard{overflow:hidden}
+#opsMapCard::before{display:none}
+#opsLegend{border-radius:12px;font-weight:600}
+.ctl{border-bottom:2px dashed var(--line)} .ctl small{color:var(--muted);font-weight:600}
+.sw i{background:#d9c9a6;border:2.5px solid var(--ink)} .sw i:before{background:var(--paper);border:2px solid var(--ink);left:1px;top:1px;width:18px;height:18px}
+.sw input:checked+i{background:var(--grass)} .sw input:checked+i:before{transform:translateX(20px)}
+select{border:2.5px solid var(--ink);background:var(--paper);border-radius:10px;font-weight:700;color:var(--ink)}
+input[type=range]{accent-color:var(--orange)}
+.chip{background:var(--yellow);border:2px solid var(--ink);color:var(--ink);font-weight:800}
+th{color:var(--ink);font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-bottom:2.5px solid var(--ink)} td{border-bottom:1.5px dashed var(--line)}
+.tag{border:2px solid var(--ink);font-weight:800}
+.tag.y{background:var(--lime);color:var(--ink)}.tag.n{background:var(--blush);color:var(--ink)}.tag.p{background:var(--yellow);color:var(--ink)}
+.headline{background:var(--lime);border:2.5px solid var(--ink);color:var(--ink);border-radius:12px;font-weight:700}
+.seg2{background:var(--peach);border:2.5px solid var(--ink);border-radius:999px;padding:3px}
+.seg2 button{color:var(--ink);border-radius:999px;font-weight:800}
+.seg2 button.on{background:var(--paper);border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink)}
+.warnbox{background:#fff3b0;border:2px solid var(--ink);border-left:6px solid var(--orange);color:var(--cocoa);font-weight:600}
+.dlist{border:2.5px solid var(--ink);border-radius:12px;background:var(--paper)}
+.drow{border-bottom:1.5px dashed var(--line)} .drow:hover{background:#fff3d6} .drow.sel{background:var(--yellow)}
+.now{border:2px solid var(--ink);border-left:7px solid var(--orange);background:#fff3b0;border-radius:12px}
+.now.trip{border-left-color:var(--royal);background:#dff3ff}
+.now.empty{border-left-color:#b8a98a;background:#f6ecd5}
+.now .big{font-family:var(--cond);font-weight:400;font-size:20px;text-transform:uppercase;letter-spacing:.03em}
+.pill{border:2px solid var(--ink);color:var(--ink)!important}
+h4.sec{font-family:var(--cond);font-weight:400;font-size:16px;text-transform:uppercase;letter-spacing:.05em}
+.tl div{border-bottom:1.5px dashed var(--line)}
+.bar i{border:2px solid var(--ink)} .accrow i{border:2px solid var(--ink)}
+.empty{color:var(--muted);font-weight:600}
+#evChips{margin-bottom:4px}
+
+/* ---------- chat + calls ---------- */
+#chat{border-radius:18px}
+.chead{border-bottom:2.5px solid var(--ink);background:var(--yellow)}
+.chead button{background:var(--paper);border:2.5px solid var(--ink);box-shadow:0 2px 0 var(--ink)}
+.curgent{background:var(--pink);color:var(--ink);border-bottom:2.5px solid var(--ink);font-weight:800}
+.cmsgs{background:#fff3d6}
+.bub{border:2px solid var(--ink);font-weight:600}
+.bub.driver{background:var(--royal);color:#fff}
+.bub.rider{background:var(--paper);border:2px solid var(--ink)}
+.bub.rider.urgent{background:var(--blush);color:var(--ink);border-color:var(--ink)}
+.bub.system{border:0;background:none;color:var(--muted)}
+.cchips{border-top:2.5px solid var(--ink);background:var(--paper)}
+.cchips button{border:2px solid var(--ink);background:var(--paper);font-weight:800;box-shadow:0 2px 0 var(--ink)}
+.cchips button:hover{background:var(--lime2)}
+.cchips button.danger{background:var(--blush);color:var(--ink)} .cchips button.armed{background:var(--red);color:#fff}
+.cinput{background:var(--paper)} .cinput input{border:2.5px solid var(--ink);border-radius:999px;background:#fff;font-family:var(--display);font-weight:600}
+.badge{background:var(--royal);border:2px solid var(--ink)} .badge.urgent{background:var(--red)}
+#callModal{background:rgba(13,79,32,.72)}
+.cbox{background:var(--ink);color:var(--lime);border:3px solid var(--ink);outline:3px solid var(--lime);box-shadow:0 8px 0 rgba(0,0,0,.35);border-radius:28px}
+.cbox h2{font-family:var(--cond);font-weight:400;font-size:28px;letter-spacing:.04em;text-transform:uppercase}
+#callStatus{color:var(--yellow);font-weight:700}
+.callline{background:#0a3d19;border:2px dashed rgba(201,242,39,.5);color:#f4ffd0;font-family:var(--hand);font-weight:700;font-size:20px;line-height:1.15}
+.callopts button{background:var(--paper);color:var(--ink);border:2.5px solid var(--lime);box-shadow:0 3px 0 rgba(0,0,0,.35);font-weight:800}
+.callopts button:hover{background:var(--lime2)}
+#callNote{color:#a9d37a}
+.notif{border:2.5px solid var(--ink);border-left:8px solid var(--royal);box-shadow:var(--shadow);background:var(--paper)}
+.notif.urgent{background:var(--blush);border-left-color:var(--red)}
+.notif .nb span{color:var(--cocoa);font-weight:600}
+
+/* ---------- welcome modal ---------- */
+#modal{background:rgba(13,79,32,.65)}
+.mbox{background:var(--peach);border-radius:24px;position:relative;box-shadow:0 8px 0 var(--ink)}
+.mbox::before{content:"";position:absolute;top:-13px;left:50%;width:110px;height:26px;margin-left:-55px;rotate:-3deg;
+  background:repeating-linear-gradient(-62deg,rgba(255,213,31,.95) 0 6px,rgba(255,232,120,.95) 6px 8px);
+  clip-path:polygon(0 8%,4% 0,8% 14%,12% 2%,88% 4%,92% 0,96% 12%,100% 3%,100% 92%,96% 100%,92% 86%,88% 98%,12% 96%,8% 100%,4% 84%,0 94%)}
+.mbox h1{font-family:var(--cond);font-weight:400;font-size:38px;text-transform:uppercase;letter-spacing:.02em;line-height:1.05}
+.mbox p{color:var(--brown);font-weight:600}
+.step .n{background:var(--lime);border:2.5px solid var(--ink);font-family:var(--cond);font-weight:400}
+.step b{font-weight:800}.step span{color:var(--cocoa);font-weight:500}
+
+#locate::before{display:none}
+#recWrap:empty{display:none}
+#locate{overflow:visible}
+/* ---------- rainbow arcs preloader ---------- */
+#pre{position:fixed;inset:0;z-index:9999;pointer-events:none;overflow:hidden;animation:preOut .55s ease 2.15s forwards}
+#pre i{position:absolute;left:50%;width:240vmax;height:240vmax;margin-left:-120vmax;border-radius:50%;transform:translateY(120vh);animation:preRise .85s cubic-bezier(.2,.8,.2,1) forwards}
+#pre i:nth-child(1){background:var(--orange);top:62vh;animation-delay:0s}
+#pre i:nth-child(2){background:var(--yellow);top:50vh;animation-delay:.12s}
+#pre i:nth-child(3){background:var(--sky);top:38vh;animation-delay:.24s}
+#pre i:nth-child(4){background:var(--royal);top:26vh;animation-delay:.36s}
+#pre i:nth-child(5){background:var(--lime);top:10vh;animation-delay:.52s}
+#pre b{position:absolute;left:0;right:0;top:44%;text-align:center;font-family:var(--cond);font-weight:400;font-size:clamp(48px,11vw,140px);letter-spacing:.04em;color:var(--ink);opacity:0;animation:preWord .5s ease 1.15s forwards}
+#pre b small{display:block;font-family:var(--hand);font-weight:700;font-size:.28em;letter-spacing:0;color:var(--brown);margin-top:-.2em}
+@keyframes preRise{to{transform:translateY(0)}}
+@keyframes preWord{from{opacity:0;transform:scale(.8) rotate(-4deg)}to{opacity:1;transform:none}}
+@keyframes preOut{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){#pre{display:none}.ribbon-in{animation:none}.btn,.brand .badge-logo{transition:none}}
+@media (max-width:900px){.brand{font-size:22px}.ribbon{height:22px}.kpi:nth-child(n){rotate:0deg}}
+
+/* ---------- turn-by-turn + route trail (matches the tape theme) ---------- */
+#navBanner .tglyph{width:50px;height:50px;border-radius:50%;background:var(--lime);color:var(--ink);display:grid;place-items:center;
+  font-size:30px;font-weight:900;line-height:1;border:2.5px solid var(--lime2);flex:none}
+.dirs{display:none;margin:0 0 10px;border:2px solid var(--ink);border-radius:12px;background:#fff3d6;overflow:hidden}
+.dirs div{display:flex;gap:10px;align-items:center;padding:6px 10px;font-size:13px;font-weight:700;border-bottom:1.5px dashed var(--line)}
+.dirs div:last-child{border-bottom:0}
+.dirs i{font-style:normal;font-size:18px;width:22px;text-align:center;flex:none}
+.dirs b{width:58px;flex:none;font-family:var(--cond);font-weight:400;font-size:16px;letter-spacing:.02em}
+.dirs span{flex:1;color:var(--cocoa)}
+</style>
+</head>
+<body>
+<div id="pre" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b>CABPILOT<small>holding your city together</small></b></div>
+<header>
+  <div class="brand"><svg class="badge-logo" viewBox="0 0 120 120" aria-hidden="true"><path d="M111.00 60.00 Q117.91 73.22 105.95 82.13 Q106.44 97.04 91.80 99.87 Q85.77 113.52 71.35 109.72 Q60.00 119.40 48.65 109.72 Q34.23 113.52 28.20 99.87 Q13.56 97.04 14.05 82.13 Q2.09 73.22 9.00 60.00 Q2.09 46.78 14.05 37.87 Q13.56 22.96 28.20 20.13 Q34.23 6.48 48.65 10.28 Q60.00 0.60 71.35 10.28 Q85.77 6.48 91.80 20.13 Q106.44 22.96 105.95 37.87 Q117.91 46.78 111.00 60.00Z" fill="#fffdf4"/><path d="M106.00 60.00 Q111.87 71.84 101.44 79.96 Q101.59 93.17 88.68 95.96 Q83.08 107.93 70.24 104.85 Q60.00 113.20 49.76 104.85 Q36.92 107.93 31.32 95.96 Q18.41 93.17 18.56 79.96 Q8.13 71.84 14.00 60.00 Q8.13 48.16 18.56 40.04 Q18.41 26.83 31.32 24.04 Q36.92 12.07 49.76 15.15 Q60.00 6.80 70.24 15.15 Q83.08 12.07 88.68 24.04 Q101.59 26.83 101.44 40.04 Q111.87 48.16 106.00 60.00Z" fill="#0d4f20"/><circle cx="60" cy="60" r="37" fill="none" stroke="#c9f227" stroke-width="1.6" stroke-dasharray="2.5 3.5"/><text x="60" y="63" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="27" fill="#c9f227" letter-spacing="1">CAB</text><text x="60" y="79" text-anchor="middle" font-family="Bricolage Grotesque,sans-serif" font-weight="800" font-size="9" fill="#fffdf4" letter-spacing="2.5">PILOT</text><path d="M44 40 l3 -6 l3 6 l-3 6z M70 40 l3 -6 l3 6 l-3 6z" fill="#ffd51f"/><ellipse cx="42" cy="30" rx="16" ry="6" fill="#fff" opacity="0.18" transform="rotate(-28 42 30)"/></svg>CabPilot <small>holding your city together</small></div>
+  <nav>
+    <button id="navDriver" class="active" data-tab="driver">Driver app</button>
+    <button id="navOps" data-tab="ops">Control room</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="simctl">
+    <span id="conn" title="connected"></span>
+    <span id="clock">--</span>
+    <button id="playBtn" class="btn primary">▶ Play</button>
+    <div class="seg" id="speedSeg">
+      <button data-v="1">Slow</button><button data-v="3">Normal</button>
+      <button data-v="8">Fast</button><button data-v="20">Turbo</button>
+    </div>
+    <button id="soundBtn" class="btn ghost" title="Sound and voices on/off">🔊</button>
+    <button id="helpBtn" class="btn ghost">?</button>
+  </div>
+</header>
+<div class="ribbon" aria-hidden="true"><div class="ribbon-in"><span>RIDERS WAIT LESS</span><i>✱</i><span>DRIVERS EARN MORE</span><i>✱</i><span>RIGHT CAB, RIGHT CORNER</span><i>✱</i><span>THE CITY MOVES</span><i>✱</i><span>RIDERS WAIT LESS</span><i>✱</i><span>DRIVERS EARN MORE</span><i>✱</i><span>RIGHT CAB, RIGHT CORNER</span><i>✱</i><span>THE CITY MOVES</span><i>✱</i></div></div>
+
+<main>
+  <!-- ================= DRIVER APP ================= -->
+  <section class="tab active" id="tab-driver">
+    <div id="mapDriver" class="map"></div>
+    <div id="navBanner" class="ov"></div>
+    <div id="pausedBanner" class="ov">⏸ Paused: your decision is needed</div>
+
+    <div id="statusCard" class="ov glass">
+      <div class="avatar">🧑‍✈️</div>
+      <div style="flex:1">
+        <div class="st-title">Driver #0 (you)</div>
+        <div class="st-sub"><span class="dot" id="stDot"></span><span id="stText">-</span></div>
+      </div>
+      <button id="onlineBtn" class="btn">Go offline</button>
+    </div>
+
+    <div id="sideStats" class="ov glass">
+      <div class="mini">
+        <div><b id="sRides">0</b><span>Rides</span></div>
+        <div><b id="sEarn">0</b><span>Earned</span></div>
+        <div><b id="sKm">0</b><span>Empty km</span></div>
+        <div><b id="sRating">-</b><span>Rating</span></div>
+      </div>
+      <div class="muted" id="sOffers" style="margin-top:8px;text-align:center"></div>
+      <div id="feed"></div>
+    </div>
+
+    <div id="legend" class="ov glass">
+      <b>Zones</b>
+      <div class="grad"></div>
+      <div class="lg"><span>Too many drivers</span><span>Go here</span></div>
+      <div><span class="legend-dot" style="background:#2a5cff"></span>You
+        &nbsp;<span class="legend-dot" style="background:#e0301e"></span>Waiting rider
+        &nbsp;<span class="legend-dot" style="background:#94a3b8"></span>Other drivers</div>
+    </div>
+
+    <div id="chat" class="ov glass">
+      <div class="chead">
+        <div class="ava" id="cAva">?</div>
+        <div class="grow"><b id="cName">Rider</b><div class="muted" id="cSub"></div></div>
+        <button id="cCall" title="Call rider">📞</button>
+        <button id="cClose" title="Close chat">✕</button>
+      </div>
+      <div class="curgent" id="cUrgent"></div>
+      <div class="cmsgs" id="cMsgs"></div>
+      <div class="cchips" id="cChips"></div>
+      <div class="cinput"><input id="cText" maxlength="160" autocomplete="off" placeholder="Type a message (try: cancel ride, arrived, 5 min)">
+        <button class="btn primary" id="cSend">Send</button></div>
+    </div>
+    <div id="notifs"></div>
+    <div id="recWrap" class="ov glass"></div>
+    <button id="locate" class="ov btn glass" title="Find me">📍</button>
+  </section>
+
+  <!-- ================= CONTROL ROOM ================= -->
+  <section class="tab" id="tab-ops">
+    <div class="kpis">
+      <div class="kpi"><span>Idle drivers</span><b id="kIdle">-</b></div>
+      <div class="kpi"><span>Waiting riders</span><b id="kWait">-</b></div>
+      <div class="kpi"><span>Avg rider wait (min)</span><b id="kAvg">-</b></div>
+      <div class="kpi"><span>Riders lost (unmet %)</span><b id="kUnmet">-</b></div>
+      <div class="kpi"><span>Rides / driver / hour</span><b id="kRph">-</b></div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="card" id="opsMapCard">
+          <div id="mapOps" class="map"></div>
+          <div id="opsLegend" class="glass">
+            <b>Expected demand</b> (darker red = busier)<br>
+            <span class="legend-dot" style="background:#1f9e3c"></span>idle
+            <span class="legend-dot" style="background:#ff6fb0"></span>repositioning
+            <span class="legend-dot" style="background:#ff7a1a"></span>to pickup
+            <span class="legend-dot" style="background:#2a5cff"></span>on trip<br>
+            <span class="legend-dot" style="background:#111"></span>waiting rider
+            <span class="legend-dot" style="background:#94a3b8"></span>offline
+          </div>
+        </div>
+
+        <div class="card" id="explorer">
+          <h2>Driver explorer <small>click a driver on the map or in the list</small>
+            <label class="chk"><input type="checkbox" id="followChk" checked> Follow on map</label></h2>
+          <div class="xgrid">
+            <div class="dlist" id="dlist"></div>
+            <div id="ddetail"><div class="empty">Select a driver to see who is in the car, where they are, and their trip history.</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Automation loop <small>sense → predict → decide → act → learn</small></h2>
+          <div class="row" style="gap:28px;margin-bottom:8px">
+            <div><b id="rCount" style="font-size:22px">0</b><br><small class="empty">recommendations sent</small></div>
+            <div><b id="rFollow" style="font-size:22px">-</b><br><small class="empty">follow rate</small></div>
+            <div><b id="rKm" style="font-size:22px">-</b><br><small class="empty">empty km / driver / day</small></div>
+          </div>
+          <div id="recTable"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Simulator controls</h2>
+          <div class="ctl"><div>AI recommendations<small>Turn off to see what happens without it</small></div>
+            <label class="sw"><input type="checkbox" id="swAi"><i></i></label></div>
+          <div class="ctl"><div>Rain<small>+40% demand everywhere</small></div>
+            <label class="sw"><input type="checkbox" id="swRain"><i></i></label></div>
+          <div class="ctl"><div>Festival / event<small>3x demand for 90 minutes</small></div>
+            <div class="row"><select id="evZone"></select><button class="btn primary" id="evBtn">Start</button></div></div>
+          <div id="evChips"></div>
+          <div class="ctl"><div>Routing<small id="roadInfo">Applies when you reset the world</small></div>
+            <select id="routeSel"><option value="roads">🛣️ Real roads</option><option value="straight">📏 Straight lines</option></select></div>
+          <div class="ctl"><div>Drivers: <b id="drvVal">35</b><small>Applies when you reset the world</small></div>
+            <div class="row"><input type="range" id="drvRange" min="10" max="60" value="35"><button class="btn" id="resetBtn">Reset</button></div></div>
+          <div class="ctl"><div>Skip ahead<small>Fast-forward the clock</small></div>
+            <div class="row"><button class="btn" data-skip="10">+10 min</button><button class="btn" data-skip="60">+1 hour</button></div></div>
+        </div>
+
+        <div class="card" id="fcCard">
+          <h2>Forecast model <small>drives the heatmap and the AI's advice</small></h2>
+          <div class="seg2" id="fcSeg">
+            <button data-fc="lgbm">🤖 LightGBM (trained)</button>
+            <button data-fc="simple">📊 Simple forecast</button>
+          </div>
+          <div class="muted" id="fcInfo"></div>
+          <h4 class="sec">Live accuracy <small class="muted">(both models are scored on the same windows)</small></h4>
+          <div id="fcAcc"></div>
+          <div id="fcChart"></div>
+          <div class="chartlegend"><span class="legend-dot" style="background:#111"></span>actual requests
+            &nbsp;<span class="legend-dot" style="background:#16a34a"></span>LightGBM
+            &nbsp;<span class="legend-dot" style="background:#f59e0b"></span>simple forecast <span>(city total per 15 min)</span></div>
+          <div id="fcWarn"></div>
+        </div>
+
+        <div class="card">
+          <h2>Live chart <small>last 3 hours</small></h2>
+          <div id="chart"></div>
+          <div class="chartlegend"><span class="legend-dot" style="background:#dc2626"></span>waiting riders
+            &nbsp;&nbsp;<span class="legend-dot" style="background:#16a34a"></span>idle drivers</div>
+        </div>
+
+        <div class="card">
+          <h2>Hottest zones right now <small>demand per driver</small></h2>
+          <div id="hot"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Fair test: no AI vs AI, and simple vs LightGBM forecast</h2>
+      <div class="row" style="margin-bottom:12px">
+        <button class="btn green" id="cmpBtn">Run 1-day test</button>
+        <span class="empty" id="cmpNote">Simulates a full day with the same riders: no AI, AI with the simple forecast, and AI with the trained LightGBM model.</span>
+      </div>
+      <div id="cmpOut"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<div id="callModal"><div class="cbox">
+  <div class="ava" id="callAva">?</div><h2 id="callName">Rider</h2>
+  <div id="callStatus">Calling…</div>
+  <div class="callline" id="callLine">Ringing…</div>
+  <div class="callopts" id="callOpts"></div>
+  <div class="row2" id="callIncoming">
+    <button class="btn red big" id="callDecline">✖ Decline</button>
+    <button class="btn green big" id="callAccept">📞 Accept</button></div>
+  <button class="btn red big" id="callEnd" style="width:100%">📞 End call</button>
+  <div id="callNote">Simulated call. No real number is dialled.</div>
+</div></div>
+
+<div id="modal">
+  <div class="mbox">
+    <h1>Welcome to CabPilot! 🚖</h1>
+    <p>An AI that tells idle cab drivers where to go, so riders wait less and drivers earn more.</p>
+    <div class="step"><div class="n">1</div><div><b>Driver app</b><span>You are the blue dot. <b>Accept or decline ride requests</b>, follow the directions to the rider, and take AI suggestions on where to wait.</span></div></div>
+    <div class="step"><div class="n">2</div><div><b>Control room</b><span>The dispatcher's view. Click any driver to see who is in the car, where they are live, and when they picked up and dropped off.</span></div></div>
+    <div class="step"><div class="n">3</div><div><b>Try this</b><span>Turn the AI off in the Control room, watch riders pile up, turn it back on. Then run the Fair test at the bottom.</span></div></div>
+    <button class="btn primary big" id="startBtn" style="width:100%;margin-top:8px">▶ Start the simulation</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const STATE_COLOR = {idle:"#1f9e3c", reposition:"#ff6fb0", to_pickup:"#ff7a1a", on_trip:"#2a5cff", offline:"#a89f8a"};
+const STATE_TEXT = {idle:"Idle, waiting for a ride", reposition:"Driving to recommended zone",
+  to_pickup:"Heading to pick up a rider", on_trip:"On a trip", offline:"Offline"};
+const STATE_SHORT = {idle:"Idle", reposition:"Repositioning", to_pickup:"To pickup", on_trip:"On trip", offline:"Offline"};
+const NAV_COLOR = {pickup:"#ff7a1a", dropoff:"#2a5cff", reposition:"#ff6fb0"};
+const NAV_EMOJI = {pickup:"📍", dropoff:"🏁", reposition:"🧭"};
+const POLL_MS = 700, OFFER_MAX = 4, REC_MAX = 10;
+let ZONES = [], CENTER = [13.08, 80.27];
+let tab = "driver", S = null, lockUntil = 0, lastFeed = null, polling = false, selDriver = null;
+const views = {};
+let chatOpen = false, cancelArmedUntil = 0;
+const call = {active: false, mode: null, phase: null, secs: 0, timer: null, ringTimer: null, token: 0, rider: null};
+const chatSeen = {}, riderCount = {};
+let notifRide = null;
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} :
+    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  return r.json();
+}
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 3400);
+}
+function setHTML(el, key, html) { if (el._key !== key) { el._key = key; el.innerHTML = html; } }
+function oppColor(x) {
+  x = Math.max(0, Math.min(1, x));
+  let a, b, f;
+  if (x < .5) { a = [215,25,28]; b = [255,217,47]; f = x / .5; }
+  else { a = [255,217,47]; b = [44,162,95]; f = (x - .5) / .5; }
+  return "rgb(" + a.map((v,i) => Math.round(v + (b[i]-v)*f)).join(",") + ")";
+}
+function emojiIcon(e) {
+  return L.divIcon({className: "emoji-icon", html: "<div>" + e + "</div>", iconSize: [30,30], iconAnchor: [15,28]});
+}
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+
+/* ---------------- sound, voices, notifications ---------------- */
+const Snd = {
+  on: localStorage.getItem("cabpilot_sound") !== "0", ctx: null, ringT: null,
+  ac() {
+    if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; this.ctx = new C(); }
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    return this.ctx;
+  },
+  tone(freq, dur, when = 0, vol = .14) {
+    if (!this.on) return;
+    const c = this.ac(); if (!c) return;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.value = freq; g.gain.value = 0;
+    o.connect(g); g.connect(c.destination);
+    const t = c.currentTime + when;
+    g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.start(t); o.stop(t + dur + .05);
+  },
+  ding(urgent) { this.tone(urgent ? 880 : 660, .16, 0); this.tone(urgent ? 1175 : 880, .24, .15); },
+  ringOnce() { [0, .5].forEach(t => { this.tone(440, .36, t, .11); this.tone(480, .36, t, .11); }); },
+  startRing() { this.stopRing(); this.ringOnce(); this.ringT = setInterval(() => this.ringOnce(), 2200); },
+  stopRing() { clearInterval(this.ringT); this.ringT = null; },
+};
+
+const Voice = {
+  voices: [],
+  load() { if ("speechSynthesis" in window) this.voices = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); },
+  available() { return Snd.on && "speechSynthesis" in window && this.voices.length > 0; },
+  hash(n) { let h = 2166136261; const t = String(n); for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h); },
+  pick(r) {                       // a different voice for each rider, matched to their gender
+    const fem = /female|zira|heera|neerja|samantha|susan|hazel|aria|jenny|libby|sonia|natasha|veena|karen|moira|tessa|fiona|catherine|linda|ava|allison/i;
+    const mal = /(^|[\s-])male|ravi|prabhat|david|mark|george|guy|daniel|james|ryan|rishi|alex|fred|thomas|oliver|christopher|eric/i;
+    const want = r.gender === "f" ? fem : mal, other = r.gender === "f" ? mal : fem;
+    let pool = this.voices.filter(v => want.test(v.name));
+    if (!pool.length) pool = this.voices.filter(v => !other.test(v.name));
+    if (!pool.length) pool = this.voices;
+    const ind = pool.filter(v => /en[-_]IN/i.test(v.lang)); if (ind.length) pool = ind;
+    return pool[this.hash(r.id) % pool.length];
+  },
+  params(r) {                     // personal pitch and pace; riders in a hurry talk faster and higher
+    const h = this.hash(r.id);
+    let pitch = (r.gender === "f" ? 1.12 : 0.88) + ((h % 9) - 4) * 0.025;
+    let rate = 0.96 + (((h >> 3) % 7) - 3) * 0.025;
+    if (r.urgent) { rate += 0.14; pitch += 0.07; }
+    return {pitch: Math.max(.6, Math.min(1.7, pitch)), rate: Math.max(.7, Math.min(1.5, rate))};
+  },
+  speak(text, r) {                // speaks sentence by sentence with small human pauses
+    return new Promise(resolve => {
+      if (!this.available()) { resolve(false); return; }
+      const chunks = (text.match(/[^.!?…]+[.!?…]*/g) || [text]).map(x => x.trim()).filter(Boolean);
+      const p = this.params(r), v = this.pick(r);
+      let i = 0, done = false;
+      const finish = ok => { if (!done) { done = true; clearTimeout(guard); resolve(ok); } };
+      const guard = setTimeout(() => finish(true), 12000);
+      const next = () => {
+        if (i >= chunks.length) { finish(true); return; }
+        const u = new SpeechSynthesisUtterance(chunks[i]);
+        if (v) { u.voice = v; u.lang = v.lang; }
+        u.pitch = p.pitch * (1 + (((i * 7) % 5) - 2) * 0.015);
+        u.rate = p.rate * (1 + (((i * 5) % 5) - 2) * 0.02);
+        u.volume = 1; i++;
+        u.onend = () => setTimeout(next, r.urgent ? 120 : 260);
+        u.onerror = () => finish(false);
+        speechSynthesis.speak(u);
+      };
+      speechSynthesis.cancel(); next();
+    });
+  },
+  stop() { if ("speechSynthesis" in window) speechSynthesis.cancel(); },
+};
+Voice.load();
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => Voice.load();
+
+function notify(o) {
+  const box = $("#notifs"), n = document.createElement("div");
+  n.className = "notif" + (o.urgent ? " urgent" : "");
+  n.innerHTML = `<div class="ni">${o.icon || "💬"}</div><div class="nb"><b>${esc(o.title)}</b><span>${esc(o.text)}</span></div><button class="nx">✕</button>`;
+  n.onclick = e => { n.remove(); if (!e.target.classList.contains("nx") && o.onClick) o.onClick(); };
+  box.appendChild(n);
+  while (box.children.length > 4) box.firstChild.remove();
+  Snd.ding(o.urgent);
+  setTimeout(() => n.remove(), o.ttl || 9000);
+}
+
+/* ---------------- map view (used twice: driver + ops) ---------------- */
+class MapView {
+  constructor(el, mode) {
+    this.mode = mode;
+    this.map = L.map(el, {zoomControl: false}).setView(CENTER, 12.4);
+    L.control.zoom({position: mode === "driver" ? "bottomright" : "topleft"}).addTo(this.map);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {maxZoom: 19, attribution: "&copy; OpenStreetMap"}).addTo(this.map);
+    this.polys = {};
+    ZONES.forEach(z => {
+      const p = L.polygon(z.boundary, {weight: 1, color: "#64748b", fillOpacity: .4}).addTo(this.map);
+      p.bindTooltip("", {sticky: true});
+      this.polys[z.id] = p;
+    });
+    this.riders = L.layerGroup().addTo(this.map);
+    this.offerLayer = L.layerGroup().addTo(this.map);
+    this.markers = {};
+    this.route = this.dest = this.ring = this.trail = null;
+    this.focusId = null; this.routeRest = null; this.offerKey = null;
+    this.routeFull = null; this.legKey = null; this.legFull = null;     // the whole leg, drawn faintly under the live route
+    this.follow = true; this.followAfter = 0; this.zoomed = false;        // camera follows the car like a satnav
+    this.map.on("dragstart", () => { this.follow = false; });             // dragging the map lets you look around
+  }
+  clearMarkers() { for (const id in this.markers) this.map.removeLayer(this.markers[id]); this.markers = {}; }
+  update(s) {
+    const maxRatio = Math.max(0.001, ...s.zones.map(z => z.ratio));
+    const maxPred = Math.max(0.001, ...s.zones.map(z => z.pred));
+    const recZone = (this.mode === "driver" && s.rec) ? s.rec.zone : null;
+    const meta = {}; ZONES.forEach(z => meta[z.id] = z);
+    s.zones.forEach(z => {
+      const p = this.polys[z.id];
+      if (this.mode === "driver") {
+        p.setStyle({fillColor: oppColor(z.ratio / maxRatio), fillOpacity: .5,
+          color: z.id === recZone ? "#0f172a" : "#64748b", weight: z.id === recZone ? 5 : 1});
+      } else {
+        p.setStyle({fillColor: "#dc2626", fillOpacity: .06 + .6 * z.pred / maxPred, color: "#94a3b8", weight: 1});
+      }
+      p.setTooltipContent("<b>" + meta[z.id].label + "</b><br>Expected demand: " + z.pred + "/hr<br>Idle drivers: " +
+        z.drivers + " &middot; heading there: " + z.inbound + "<br>Waiting riders: " + z.waiting);
+      if (z.id === recZone) p.bringToFront();
+    });
+
+    const now = performance.now();
+    const sel = this.mode === "ops" ? selDriver : null;
+    s.drivers.forEach(d => {
+      const isMe = this.mode === "driver" && s.me && d.id === s.me.id;
+      let m = this.markers[d.id];
+      if (!m) {
+        if (isMe) {
+          m = L.marker([d.lat, d.lng], {icon: L.divIcon({className: "",
+            html: '<div class="me-wrap"><i class="me-arrow"></i><div class="me-dot"></div></div>',
+            iconSize: [40,40], iconAnchor: [20,20]}), zIndexOffset: 1000});
+        } else {
+          m = L.circleMarker([d.lat, d.lng], {radius: 5, weight: 1.5, color: "#fff", fillOpacity: .95});
+          if (this.mode === "ops") { const id = d.id; m.on("click", () => selectDriver(id)); }
+        }
+        m.addTo(this.map); this.markers[d.id] = m; m._cur = [d.lat, d.lng];
+      }
+      if (!isMe) {
+        const col = this.mode === "driver" ? "#94a3b8" : STATE_COLOR[d.state];
+        m.setStyle({fillColor: col, radius: this.mode === "driver" ? 4 : (d.id === sel ? 8 : 5.5),
+                    weight: d.id === sel ? 3 : 1.5});
+      } else {
+        const el = m.getElement();
+        if (el) {
+          el.querySelector(".me-dot").classList.toggle("off", d.state === "offline");
+          const ar = el.querySelector(".me-arrow");
+          if (s.me.nav) { ar.style.opacity = 1; ar.style.transform = "rotate(" + s.me.nav.bearing + "deg)"; }
+          else ar.style.opacity = 0;
+        }
+      }
+      m._from = m._cur.slice(); m._to = [d.lat, d.lng]; m._t0 = now;
+    });
+
+    this.riders.clearLayers();
+    s.riders.forEach(r => L.circleMarker([r.lat, r.lng], {radius: 6, weight: 2, color: "#fff",
+      fillColor: this.mode === "driver" ? "#dc2626" : "#111", fillOpacity: 1}).addTo(this.riders));
+
+    // ---- the focused driver: route, destination, (ops) ring + trail ----
+    const fid = this.mode === "driver" ? (s.me ? s.me.id : null) : (s.detail ? s.detail.id : null);
+    const nav = this.mode === "driver" ? (s.me ? s.me.nav : null) : (s.detail ? s.detail.nav : null);
+    this.focusId = fid;
+    this.routeRest = nav ? nav.route.slice(1) : null;
+    [ "route", "routeFull", "dest", "ring", "trail" ].forEach(k => { if (this[k]) { this.map.removeLayer(this[k]); this[k] = null; } });
+    const fm = fid !== null ? this.markers[fid] : null;
+    if (this.mode === "driver") {                  // a new leg (pickup, trip, move) starts: frame the whole route once
+      const key = nav ? nav.kind + "|" + nav.target.join(",") : null;
+      if (key !== this.legKey) {
+        this.legKey = key; this.legFull = nav ? nav.route.slice() : null; this.zoomed = false;
+        if (nav) {
+          this.follow = true; this.followAfter = performance.now() + 2600;
+          if (!s.offer && nav.route.length > 1) this.map.fitBounds(nav.route, {padding: [140, 140], maxZoom: 16});
+        }
+      }
+    }
+    if (nav && fm) {
+      if (this.mode === "driver" && this.legFull && nav.roads)       // the road you will drive, drawn as a wide soft track
+        this.routeFull = L.polyline(this.legFull, {color: "#0d4f20", weight: 12, opacity: .2, lineCap: "round", lineJoin: "round", interactive: false}).addTo(this.map);
+      this.route = L.polyline([fm._cur, ...this.routeRest], {color: NAV_COLOR[nav.kind], weight: nav.roads ? 6 : 4,
+        dashArray: nav.roads ? null : "8 9", opacity: .95, lineCap: "round", lineJoin: "round"}).addTo(this.map);
+      this.dest = L.marker(nav.target, {icon: emojiIcon(NAV_EMOJI[nav.kind]), interactive: false}).addTo(this.map);
+    }
+    if (this.mode === "ops" && s.detail && fm) {
+      this.trail = L.polyline(s.detail.trail, {color: "#f59e0b", weight: 3, opacity: .85, interactive: false}).addTo(this.map);
+      this.ring = L.circleMarker(fm._cur, {radius: 15, color: "#f59e0b", weight: 3, fillColor: "#f59e0b", fillOpacity: .15, interactive: false}).addTo(this.map);
+      if ($("#followChk").checked) this.map.panTo(fm._cur, {animate: true, duration: .6});
+    }
+
+    // ---- driver app: camera follows the car along the road ----
+    if (this.mode === "driver" && nav && fm && this.follow && !s.offer && performance.now() > this.followAfter) {
+      if (!this.zoomed) { this.zoomed = true; this.map.setView(fm._cur, Math.max(this.map.getZoom(), 15), {animate: true}); }
+      else this.map.panTo(fm._cur, {animate: true, duration: .6, easeLinearity: .5});
+    }
+
+    // ---- driver app: preview of an incoming ride offer ----
+    this.offerLayer.clearLayers();
+    if (this.mode === "driver" && s.offer) {
+      const o = s.offer;
+      L.marker(o.pickup, {icon: emojiIcon("📍"), interactive: false}).addTo(this.offerLayer);
+      L.marker(o.drop, {icon: emojiIcon("🏁"), interactive: false}).addTo(this.offerLayer);
+      L.polyline(o.pickup_route, {color: NAV_COLOR.pickup, weight: 5, opacity: .85}).addTo(this.offerLayer);
+      L.polyline(o.drop_route, {color: NAV_COLOR.dropoff, weight: 5, opacity: .75, dashArray: o.by_road ? null : "3 8"}).addTo(this.offerLayer);
+      if (this.offerKey !== o.key) {
+        this.offerKey = o.key;
+        const me = this.markers[s.me.id];
+        if (me) this.map.fitBounds([me._cur, ...o.pickup_route, ...o.drop_route], {padding: [140, 140], maxZoom: 15});
+      }
+    }
+  }
+  tween(now) {
+    for (const id in this.markers) {
+      const m = this.markers[id];
+      if (!m._to) continue;
+      const f = Math.min(1, (now - m._t0) / POLL_MS);
+      m._cur = [m._from[0] + (m._to[0] - m._from[0]) * f, m._from[1] + (m._to[1] - m._from[1]) * f];
+      m.setLatLng(m._cur);
+    }
+    const fm = this.focusId !== null ? this.markers[this.focusId] : null;
+    if (fm) {
+      if (this.route && this.routeRest) this.route.setLatLngs([fm._cur, ...this.routeRest]);
+      if (this.ring) this.ring.setLatLng(fm._cur);
+    }
+  }
+}
+function frame(now) {
+  const v = views[tab]; if (v) v.tween(now);
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- header ---------------- */
+function renderHeader(s) {
+  $("#clock").textContent = s.clock;
+  $("#playBtn").textContent = s.playing ? "⏸ Pause" : "▶ Play";
+  document.querySelectorAll("#speedSeg button").forEach(b => b.classList.toggle("on", +b.dataset.v === s.speed));
+}
+
+/* ---------------- driver app ---------------- */
+function riderBlock(r) {
+  return `<div class="rider"><div class="ava">${r.name[0]}</div>
+    <div class="rinfo"><b>${r.name}</b> &nbsp;★ ${r.rating} · ${plural(r.pax, "rider")}<br>
+    <span class="muted">${r.phone} &middot; masked number (simulated)</span>
+    ${r.urgent ? `<br><span class="urgent-tag">⚡ In a hurry: ${esc(r.reason)}</span>` : ""}</div>
+    <div class="fare">₹${r.fare}<small>${r.pay}</small></div></div>`;
+}
+function routeBlock(r, extraPick, extraDrop) {
+  return `<div class="route">
+    <div><span class="pin g"></span><span><b>Pickup</b> ${r.from}${extraPick ? " &middot; " + extraPick : ""}</span></div>
+    <div><span class="pin r"></span><span><b>Drop-off</b> ${r.to}${extraDrop ? " &middot; " + extraDrop : ""}</span></div></div>`;
+}
+
+const TURN_GLYPH = {left: "↰", right: "↱", slight_left: "↖", slight_right: "↗", sharp_left: "↲", sharp_right: "↳",
+  uturn: "↶", straight: "↑", arrive: "🏁"};
+const fmtDist = km => km < 0.95 ? Math.max(10, Math.round(km * 100) * 10) + " m" : km.toFixed(1) + " km";
+
+function renderNav(me) {
+  const el = $("#navBanner"), n = me && me.nav;
+  if (!n) { el.style.display = "none"; return; }
+  el.style.display = "flex";
+  const nx = n.next, hurry = me.rider && me.rider.urgent && n.kind === "pickup" ? "⚡ " : "";
+  if (nx) {                                       // real turn-by-turn directions
+    el.innerHTML = `<div class="tglyph">${TURN_GLYPH[nx.kind] || "↑"}</div>
+      <div><div class="nt">${hurry}${nx.kind === "arrive" ? nx.text : "In " + fmtDist(nx.in_km) + ": " + esc(nx.text)}</div>
+      <div class="ns">${n.on ? "on " + esc(n.on) + " &middot; " : ""}${n.km} km by road &middot; about ${Math.max(1, Math.round(n.eta))} min &middot; ${n.place}</div></div>`;
+    return;
+  }
+  el.innerHTML = `<svg class="narrow" viewBox="0 0 24 24" style="transform:rotate(${n.bearing}deg)">
+      <circle cx="12" cy="12" r="11.5" fill="#1e293b"/><path d="M12 3 L18 18 L12 14.5 L6 18 Z" fill="${NAV_COLOR[n.kind]}"/></svg>
+    <div><div class="nt">${me.rider && me.rider.urgent && n.kind === "pickup" ? "⚡ " : ""}${n.title}</div>
+    <div class="ns">Head ${n.compass} &middot; ${n.km} km${n.roads ? " by road" : ""} &middot; about ${Math.max(1, Math.round(n.eta))} min &middot; ${n.place}</div></div>`;
+}
+
+function renderDriver(s) {
+  const me = s.me; if (!me) return;
+  $("#stText").textContent = STATE_TEXT[me.state];
+  $("#stDot").style.background = STATE_COLOR[me.state];
+  $("#onlineBtn").textContent = me.online ? "Go offline" : "Go online";
+  $("#onlineBtn").className = "btn " + (me.online ? "" : "green");
+  $("#sRides").textContent = me.rides;
+  $("#sEarn").textContent = "₹" + me.earnings;
+  $("#sKm").textContent = me.repo_km;
+  $("#sRating").textContent = me.rating === null ? "-" : "★ " + me.rating;
+  const o = me.offers || {};
+  $("#sOffers").textContent = (o.offered || 0)
+    ? `Requests: ${o.offered} offered · ${o.accepted || 0} accepted · ${o.declined || 0} declined · ${o.missed || 0} missed` +
+      ((o.cancelled || o.rider_cancelled) ? ` · cancelled: ${o.cancelled || 0} by you, ${o.rider_cancelled || 0} by riders` : "") +
+      (o.missed_calls ? ` · missed calls: ${o.missed_calls}` : "")
+    : "No ride requests yet";
+  $("#pausedBanner").style.display = s.paused_for_driver ? "block" : "none";
+  $("#pausedBanner").textContent = ({offer: "⏸ Paused: a rider is waiting for your answer",
+    chat: "⏸ Paused while you chat. Close the chat to continue.", call: "⏸ Paused while you're on the phone",
+    rec: "⏸ Paused: your decision is needed"})[s.pause_reason] || "";
+  setHTML($("#feed"), s.feed.join("|"), s.feed.map(f => "<div>" + f + "</div>").join("") || "<div class='empty'>Activity will appear here</div>");
+  renderNav(me);
+
+  const w = $("#recWrap");
+  if (s.offer) {                                   // ---- 1. NEW RIDE REQUEST ----
+    const r = s.offer;
+    setHTML(w, "offer" + r.key, `<div class="rec">
+        <h3>New ride request</h3>
+        <div class="timer"><i id="offTimer"></i></div>
+        ${riderBlock(r)}
+        ${routeBlock(r, r.pickup_km + " km" + (r.by_road ? " by road" : "") + " away · " + Math.max(1, Math.round(r.pickup_eta)) + " min", r.trip_km + " km" + (r.by_road ? " by road" : "") + " · about " + Math.max(1, Math.round(r.trip_min)) + " min trip")}
+        <div class="muted" style="margin-bottom:10px">Waiting ${r.waited} min already · requested ${r.requested}</div>
+        <div class="btns"><button class="btn big" id="decBtn">✖ Decline</button>
+        <button class="btn green big" id="accRideBtn">✅ Accept ride</button></div></div>`);
+    const t = $("#offTimer"); if (t) t.style.width = (100 * r.left / OFFER_MAX) + "%";
+  } else if (s.rec) {                              // ---- 2. AI: WHERE TO WAIT ----
+    const r = s.rec;
+    setHTML(w, "rec" + r.key, `<div class="rec">
+        <h3>Recommended move</h3>
+        <div class="zone">➡️ ${r.label}</div>
+        <div class="timer"><i id="recTimer"></i></div>
+        <div class="facts">
+          <div><b>${r.km} km</b><span>distance</span></div>
+          <div><b>${r.eta} min</b><span>drive</span></div>
+          <div><b>${r.pred}</b><span>requests/hr</span></div>
+          <div><b>${r.covered}</b><span>drivers there</span></div>
+        </div>
+        <div class="why">💡 ${r.why}</div>
+        <div class="btns"><button class="btn green big" id="accBtn">✅ Accept</button>
+        <button class="btn big" id="ignBtn">Ignore</button></div></div>`);
+    const t = $("#recTimer"); if (t) t.style.width = (100 * r.left / REC_MAX) + "%";
+  } else if (me.rider && me.nav) {                 // ---- 3. TRIP IN PROGRESS ----
+    const r = me.rider, pick = r.phase === "pickup";
+    const steps = [["Accepted", "done"], ["Pickup", pick ? "active" : "done"], ["On board", pick ? "" : "active"], ["Drop-off", ""]];
+    setHTML(w, "trip" + r.id + r.phase, `<div class="rec">
+        <h3>${pick ? "Heading to pick up your rider" : "Rider on board ✓"}</h3>
+        <div class="steps">${steps.map(x => `<span class="${x[1]}">${x[0]}</span>`).join("")}</div>
+        ${riderBlock(r)}
+        ${routeBlock(r)}
+        <div class="live" id="tripLive"></div>
+        <div class="dirs" id="tripDirs"></div>
+        <div class="btns"><button class="btn big outline" data-act="call">📞 Call</button>
+        <button class="btn big outline" data-act="msg">💬 Message<span class="badge" id="msgBadge"></span></button></div></div>`);
+    const n = me.nav;
+    $("#tripLive").textContent = (pick ? "Pickup" : "Drop-off") + " in " + n.km + " km" + (n.roads ? " by road" : "") +
+      " · about " + Math.max(1, Math.round(n.eta)) + " min" + (n.on ? " · on " + n.on : "");
+    const dirs = $("#tripDirs"), st = (n.steps || []).slice(0, 4);     // the next manoeuvres, nearest first
+    dirs.style.display = st.length ? "block" : "none";
+    dirs.innerHTML = st.map(x => `<div><i>${TURN_GLYPH[x.kind] || "↑"}</i><b>${fmtDist(x.in_km)}</b><span>${esc(x.text)}</span></div>`).join("");
+  } else {                                         // ---- 4. NOTHING TO DO ----
+    let ic, title, sub;
+    if (!me.online) { ic = "😴"; title = "You're offline"; sub = "Go online to receive ride requests and recommendations."; }
+    else if (me.state === "reposition") { ic = "🧭"; title = "Heading to " + (me.target_label || "recommended zone"); sub = "Follow the purple line. You'll be offered rides on the way and when you arrive."; }
+    else if (s.ai) { ic = "✅"; title = "You're in a good spot"; sub = "No better zone nearby right now. Ride requests will pop up here."; }
+    else { ic = "🤖"; title = "AI recommendations are off"; sub = "You'll still get ride requests. Turn the AI on from the Control room for move suggestions."; }
+    setHTML(w, "calm" + title + sub, `<div class="calm"><div class="ic">${ic}</div><div><b>${title}</b><span>${sub}</span></div></div>`);
+  }
+
+  if (s.feed[0] && s.feed[0] !== lastFeed) {
+    if (lastFeed !== null) toast(s.feed[0].replace(/^\w{3} \d\d:\d\d\s+/, ""));
+    lastFeed = s.feed[0];
+  }
+  renderChat(s);
+  const ic = s.incoming_call;
+  if (ic && ic.state === "ringing" && !call.active) showIncoming(ic);
+  else if (!ic && call.active && call.mode === "incoming" && call.phase === "ringing") closeCallUI();   // it rang out
+}
+
+/* ---------------- chat + call ---------------- */
+function syncUi() { return api("/api/ui", {chat_open: chatOpen || call.active}); }
+function openChat() { chatOpen = true; syncUi(); if (S) renderChat(S); setTimeout(() => $("#cText").focus(), 50); }
+function closeChat() { chatOpen = false; syncUi(); $("#chat").style.display = "none"; }
+
+function chatChips(r, n, armed) {
+  const eta = n ? Math.max(1, Math.round(n.eta)) : 2;
+  if (r.phase === "pickup") return [
+    ["👍 I'm on my way", "I'm on my way"], [`⏱ Arriving in ${eta} min`, `Arriving in ${eta} min`],
+    ["📍 I've arrived", "I've arrived"], ["🚦 Stuck in traffic", "Stuck in traffic, sorry"],
+    ["❓ Where are you?", "Where exactly are you?"],
+    [armed ? "Tap again to cancel the ride" : "❌ Cancel ride", "I need to cancel this ride", armed ? "armed" : "danger"]];
+  return [[`⏱ We'll reach in ${eta} min`, `We'll reach in ${eta} min`], ["🙏 Thanks for riding", "Thanks for riding with us"]];
+}
+
+function renderChat(s) {
+  const me = s.me, r = me.rider, panel = $("#chat");
+  const unread = $("#msgBadge");
+  const rid = r ? r.id : null;
+  if (rid !== notifRide) { $("#notifs").innerHTML = ""; notifRide = rid; }   // old ride's notifications go away
+  if (!r) {                                     // no active ride: chat closes itself
+    panel.style.display = "none";
+    if (chatOpen) { chatOpen = false; syncUi(); }
+    return;
+  }
+  const msgs = me.chat || [];
+  const riderMsgs = msgs.filter(m => m.who === "rider");
+  const prev = riderCount[r.id] || 0;
+  if (riderMsgs.length > prev) {
+    if (chatOpen) Snd.ding(riderMsgs[riderMsgs.length - 1].urgent);
+    else riderMsgs.slice(prev).slice(-2).forEach(m => notify({     // a phone-style notification
+      icon: m.urgent ? "🚨" : "💬", title: r.name, text: m.text, urgent: m.urgent,
+      ttl: m.urgent ? 14000 : 9000, onClick: openChat}));
+  }
+  riderCount[r.id] = riderMsgs.length;
+  if (chatOpen) chatSeen[r.id] = msgs.length;
+  const unseen = msgs.slice(chatSeen[r.id] || 0).filter(m => m.who === "rider");
+  if (unread) {
+    unread.textContent = unseen.length;
+    unread.className = "badge" + (unseen.length ? " show" : "") + (unseen.some(m => m.urgent) ? " urgent" : "");
+  }
+  if (!chatOpen) { panel.style.display = "none"; return; }
+
+  panel.style.display = "flex";
+  $("#cAva").textContent = r.name[0];
+  $("#cName").textContent = r.name;
+  $("#cSub").textContent = "★ " + r.rating + " · " + r.phone + (r.phase === "pickup" ? " · waiting for you" : " · on board");
+  const u = $("#cUrgent");
+  u.style.display = r.urgent ? "block" : "none";
+  u.textContent = r.urgent ? "⚡ In a hurry: " + r.reason + ". Reply quickly!" : "";
+  const box = $("#cMsgs");
+  if (box._key !== r.id + "|" + msgs.length) {
+    box._key = r.id + "|" + msgs.length;
+    box.innerHTML = msgs.map(m => `<div class="bub ${m.who}${m.urgent ? " urgent" : ""}">${esc(m.text)}<small>${m.time.slice(4)}</small></div>`).join("");
+    box.scrollTop = box.scrollHeight;
+  }
+  const armed = Date.now() < cancelArmedUntil;
+  const chips = chatChips(r, me.nav, armed);
+  setHTML($("#cChips"), r.phase + "|" + (me.nav ? Math.round(me.nav.eta) : 0) + "|" + armed,
+    chips.map((c, i) => `<button data-i="${i}" class="${c[2] || ""}">${c[0]}</button>`).join(""));
+}
+
+async function sendChat(text) {
+  text = (text || "").trim(); if (!text) return;
+  $("#cText").value = "";
+  const res = await api("/api/chat/send", {text});
+  if (res && res.ok === false) toast(res.error || "Couldn't send");
+  await poll();
+}
+
+function callUi(o) {
+  $("#callAva").textContent = o.initial || "?"; $("#callName").textContent = o.name || "";
+  $("#callStatus").textContent = o.status || ""; $("#callLine").textContent = o.line || "";
+  $("#callIncoming").style.display = o.incoming ? "flex" : "none";
+  $("#callEnd").style.display = o.end === false ? "none" : "block";
+  $("#callOpts").innerHTML = (o.opts || []).map(x => `<button data-id="${x.id}">${esc(x.label)}</button>`).join("");
+  if (o.note !== undefined) $("#callNote").textContent = o.note;
+  $("#callModal").classList.toggle("ringing", !!o.ringing);
+  $("#callModal").classList.add("show");
+}
+function voiceNote(r) {
+  if (!Snd.on) return "🔇 Sound is off, showing captions only";
+  if (!Voice.available()) return "No voices found in this browser, showing captions only";
+  const v = Voice.pick(r); return "🔊 Voice: " + (v ? v.name : "default") + " · simulated call, no real number dialled";
+}
+function startCallTimer() {
+  clearInterval(call.timer); call.secs = 0;
+  const fmt = n => "Connected 0" + Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  $("#callStatus").textContent = fmt(0);
+  call.timer = setInterval(() => { call.secs++; $("#callStatus").textContent = fmt(call.secs); }, 1000);
+}
+async function speakLines(lines, r, token) {
+  for (const line of lines) {
+    if (token !== call.token) return false;
+    $("#callLine").textContent = "“" + line + "”";
+    const spoke = await Voice.speak(line, r);
+    if (!spoke) await sleep(Math.min(3600, 800 + line.length * 45));
+    await sleep(250);
+  }
+  return token === call.token;
+}
+function closeCallUI() {
+  clearInterval(call.timer); clearTimeout(call.ringTimer); Snd.stopRing(); Voice.stop();
+  call.active = false; call.phase = null; call.mode = null; call.token++;
+  $("#callModal").classList.remove("show", "ringing");
+  syncUi();
+}
+
+// ----- you phone the rider -----
+async function openCall() {
+  const r = S && S.me && S.me.rider; if (!r || call.active) return;
+  call.active = true; call.mode = "outgoing"; call.phase = "ringing";
+  const token = ++call.token;
+  callUi({initial: r.name[0], name: r.name, status: "Calling…", line: "Ringing…", note: voiceNote(r), ringing: true});
+  syncUi(); Snd.startRing();
+  await sleep(2400); Snd.stopRing();
+  if (token !== call.token) return;
+  const res = await api("/api/chat/call", {});
+  if (!res.ok) { toast("Call failed: the ride is no longer active"); closeCallUI(); return; }
+  call.phase = "connected"; call.rider = res;
+  $("#callModal").classList.remove("ringing");
+  startCallTimer();
+  await speakLines(res.lines, res, token);
+}
+
+// ----- the rider phones you -----
+function showIncoming(c) {
+  call.active = true; call.mode = "incoming"; call.phase = "ringing"; call.rider = c;
+  callUi({initial: c.name[0], name: c.name, status: "Incoming call…",
+    line: c.urgent ? "⚡ In a hurry: " + c.reason : "Rider is calling you", incoming: true, end: false,
+    note: "Answer to hear the question. Missing it costs you a rating star.", ringing: true});
+  syncUi(); Snd.startRing();
+  clearTimeout(call.ringTimer);
+  call.ringTimer = setTimeout(() => declineIncoming(true), 15000);
+}
+async function acceptIncoming() {
+  if (call.mode !== "incoming" || call.phase !== "ringing") return;
+  clearTimeout(call.ringTimer); Snd.stopRing();
+  const token = ++call.token;
+  const res = await api("/api/call/answer", {action: "accept"});
+  if (!res.ok) { closeCallUI(); return; }
+  call.phase = "connected"; call.rider = res;
+  callUi({initial: res.name[0], name: res.name, status: "Connected 00:00", line: "…", incoming: false, note: voiceNote(res)});
+  startCallTimer();
+  if (await speakLines(res.lines, res, token)) {
+    callUi({initial: res.name[0], name: res.name, status: $("#callStatus").textContent,
+      line: "“" + res.lines[res.lines.length - 1] + "”", opts: res.options, note: "Choose what you tell " + res.name});
+  }
+}
+async function declineIncoming(missed) {
+  if (call.mode !== "incoming" || call.phase !== "ringing") return;
+  closeCallUI();
+  await api("/api/call/answer", {action: missed ? "missed" : "decline"});
+  if (missed) toast("📞 Missed call");
+  await poll();
+}
+async function respondCall(optId) {
+  if (call.mode !== "incoming" || call.phase !== "connected") return;
+  const r = call.rider, token = ++call.token;
+  $("#callOpts").innerHTML = "";
+  const res = await api("/api/call/respond", {option: optId});
+  if (!res.ok) { closeCallUI(); return; }
+  await speakLines(res.lines, r, token);
+  closeCallUI();
+  if (res.cancelled) toast(r.name + " cancelled the ride");
+  await poll();
+}
+
+// ----- hang up (works for both) -----
+async function endCall() {
+  if (!call.active) return;
+  const {mode, phase, secs} = call;
+  closeCallUI();
+  if (mode === "outgoing") { if (phase === "connected" && secs > 0) await api("/api/chat/call_end", {seconds: secs}); }
+  else if (mode === "incoming") await api("/api/call/hangup", {});
+  await poll();
+}
+
+/* ---------------- control room ---------------- */
+function lineChart(hist) {
+  if (hist.length < 2) return "<div class='empty'>Press Play to start collecting data.</div>";
+  const W = 420, H = 150, P = 24;
+  const xs = hist.map(h => h[0]), x0 = xs[0], x1 = xs[xs.length - 1];
+  const ymax = Math.max(4, ...hist.map(h => Math.max(h[1], h[2])));
+  const X = t => P + (W - P - 6) * (t - x0) / Math.max(1, x1 - x0);
+  const Y = v => H - 18 - (H - 30) * v / ymax;
+  const path = i => hist.map((h, k) => (k ? "L" : "M") + X(h[0]).toFixed(1) + "," + Y(h[i]).toFixed(1)).join("");
+  let grid = "";
+  for (let g = 0; g <= 4; g++) {
+    const v = ymax * g / 4, y = Y(v);
+    grid += `<line x1="${P}" x2="${W-6}" y1="${y}" y2="${y}" stroke="#e2e8f0"/><text x="2" y="${y+4}" font-size="10" fill="#94a3b8">${Math.round(v)}</text>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${grid}
+    <path d="${path(2)}" fill="none" stroke="#16a34a" stroke-width="2.2"/>
+    <path d="${path(1)}" fill="none" stroke="#dc2626" stroke-width="2.2"/></svg>`;
+}
+
+function multiLine(pts, cols) {
+  if (pts.length < 2) return "<div class='empty'>Collecting forecasts… this needs a few simulated hours. Press Play or +1 hour.</div>";
+  const W = 420, H = 150, P = 26;
+  const x0 = pts[0][0], x1 = pts[pts.length - 1][0];
+  const ymax = Math.max(2, ...pts.map(p => Math.max(...cols.map(c => p[c.i]))));
+  const X = t => P + (W - P - 6) * (t - x0) / Math.max(1, x1 - x0);
+  const Y = v => H - 18 - (H - 30) * v / ymax;
+  let grid = "";
+  for (let g = 0; g <= 4; g++) {
+    const v = ymax * g / 4, y = Y(v);
+    grid += `<line x1="${P}" x2="${W-6}" y1="${y}" y2="${y}" stroke="#e2e8f0"/><text x="2" y="${y+4}" font-size="10" fill="#94a3b8">${Math.round(v)}</text>`;
+  }
+  const path = c => pts.map((p, k) => (k ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[c.i]).toFixed(1)).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${grid}` +
+    cols.map(c => `<path d="${path(c)}" fill="none" stroke="${c.color}" stroke-width="${c.w}" opacity="${c.o}"/>`).join("") + "</svg>";
+}
+
+function renderForecast(f) {
+  document.querySelectorAll("#fcSeg button").forEach(bt => {
+    bt.classList.toggle("on", bt.dataset.fc === f.driving);
+    if (bt.dataset.fc === "lgbm") bt.disabled = !f.available;
+  });
+  const name = f.driving === "lgbm" ? "the trained LightGBM model" : "the simple forecast";
+  $("#fcInfo").innerHTML = f.available
+    ? `Right now <b>${name}</b> decides how busy each zone will be, so it colours the heatmaps and scores the AI's recommendations.
+       The LightGBM model uses ${f.info.features} features (time, last 15 and 60 minutes of demand, neighbouring zones, last week, rain),
+       learned from ${f.info.history_days} days of history.`
+    : `The trained LightGBM model was not found, so only the simple forecast is available.
+       Run <b>python simulator\\step3_forecast.py</b> once, then restart the server.`;
+
+  const acc = $("#fcAcc");
+  if (f.windows >= 2 && f.mae_lgbm !== null && f.mae_simple !== null) {
+    const mx = Math.max(f.mae_lgbm, f.mae_simple, 0.001), d = f.lgbm_better_pct;
+    const verdict = Math.abs(d) < 1.5 ? "about the same accuracy"
+      : d > 0 ? `${d.toFixed(1)}% more accurate` : `${(-d).toFixed(1)}% less accurate`;
+    acc.innerHTML = `<div class="accrow"><span class="n">LightGBM</span><i style="width:${200*f.mae_lgbm/mx}px;background:#16a34a"></i><b>${f.mae_lgbm.toFixed(3)}</b></div>
+      <div class="accrow"><span class="n">Simple</span><i style="width:${200*f.mae_simple/mx}px;background:#f59e0b"></i><b>${f.mae_simple.toFixed(3)}</b></div>
+      <div class="muted">Average error per zone per 15 min (lower is better), over ${f.windows} forecasts. LightGBM is <b>${verdict}</b> than the simple forecast.</div>`;
+  } else if (f.available) acc.innerHTML = "<div class='empty'>Not enough data yet. Press Play or +1 hour and check back.</div>";
+  else acc.innerHTML = "<div class='empty'>Only the simple forecast is running, so there is nothing to compare.</div>";
+
+  $("#fcChart").innerHTML = multiLine(f.series, [
+    {i: 2, color: "#f59e0b", w: 2, o: .9}, {i: 3, color: "#16a34a", w: 2, o: .9}, {i: 1, color: "#111", w: 1.6, o: .75}]);
+  const i = f.info;
+  $("#fcWarn").innerHTML = (i && i.mismatch)
+    ? `<div class="warnbox">⚠️ This model was trained on data where rain raised demand by <b>×${i.rain_trained}</b>, but the live world uses <b>×${i.rain_live}</b>.
+       Its rainy-day forecasts will be off. To fix it, set <b>RAIN_BOOST = ${i.rain_live}</b> in step3_forecast.py and run it again.</div>` : "";
+}
+
+const kv = (a, b) => `<span>${a}</span><span>${b}</span>`;
+function nowBox(d) {
+  const n = d.nav, r = d.rider;
+  if (d.state === "offline") return `<div class="now empty"><div class="big">😴 Offline</div>Not receiving rides. The car is parked in ${d.place}.</div>`;
+  if (d.state === "on_trip") return `<div class="now trip"><div class="big">🧳 ${r.name} is in the car</div><div class="kv">
+      ${kv("Passenger", `${r.name} · ★ ${r.rating} · ${plural(r.pax, "rider")}`)}
+      ${kv("Contact", r.phone + " (masked, simulated)")}
+      ${kv("Picked up", `${r.picked_at} from ${r.from}`)}
+      ${kv("Dropping at", `${r.to}`)}
+      ${kv("Remaining", `${n.km} km · about ${Math.max(1, Math.round(n.eta))} min · heading ${n.compass}`)}
+      ${kv("Fare", `₹${r.fare} · ${r.pay}`)}
+      ${r.urgent ? kv("Rider note", "⚡ In a hurry: " + esc(r.reason)) : ""}
+      ${kv("Requested / accepted", `${r.requested} / ${r.accepted_at}`)}</div></div>`;
+  if (d.state === "to_pickup") return `<div class="now"><div class="big">📍 Driving to pick up ${r.name}</div><div class="kv">
+      ${kv("Car", "Empty until pickup")}
+      ${kv("Rider waiting at", r.from)}
+      ${kv("Distance", `${n.km} km · about ${Math.max(1, Math.round(n.eta))} min · heading ${n.compass}`)}
+      ${kv("Rider", `${r.name} · ★ ${r.rating} · ${plural(r.pax, "rider")} · ${r.phone}`)}
+      ${kv("Going to", `${r.to} (${r.trip_km} km, ₹${r.fare})`)}
+      ${r.urgent ? kv("Rider note", "⚡ In a hurry: " + esc(r.reason)) : ""}
+      ${kv("Requested / accepted", `${r.requested} / ${r.accepted_at}`)}</div></div>`;
+  if (d.state === "reposition") return `<div class="now"><div class="big">🧭 Following AI advice</div><div class="kv">
+      ${kv("Car", "Empty (no passenger)")}
+      ${kv("Moving to", n.place)}
+      ${kv("Distance", `${n.km} km · about ${Math.max(1, Math.round(n.eta))} min · heading ${n.compass}`)}</div></div>`;
+  return `<div class="now empty"><div class="big">🅿️ Waiting for a ride</div>The car is empty and idle in ${d.place}.</div>`;
+}
+
+function renderExplorer(s) {
+  const rows = s.drivers.map(d => `<div class="drow ${d.id === selDriver ? "sel" : ""}" data-id="${d.id}">
+      <span class="dot" style="background:${STATE_COLOR[d.state]}"></span><b>#${d.id}</b>
+      <span class="sub">${STATE_SHORT[d.state]}${d.rider ? " · " + d.rider : ""}</span>
+      <span class="muted">${d.rides}</span></div>`).join("");
+  setHTML($("#dlist"), rows, rows);
+
+  const box = $("#ddetail"), d = s.detail;
+  if (!d) { setHTML(box, "none", `<div class="empty">Select a driver to see who is in the car, where they are, and their trip history.</div>`); return; }
+  const color = STATE_COLOR[d.state];
+  const trips = d.trips.length ? `<div style="overflow:auto"><table><tr><th>Rider</th><th>Route</th><th>Picked up</th><th>Dropped</th><th>Fare</th></tr>` +
+    d.trips.map(t => `<tr><td>${t.rider}</td><td>${t.from} → ${t.to}</td><td>${t.picked}</td><td>${t.dropped}</td><td>₹${t.fare}</td></tr>`).join("") + "</table></div>"
+    : "<div class='empty'>No completed trips yet.</div>";
+  const log = d.log.length ? `<div class="tl">` + d.log.map(l => `<div><span>${l.time}</span><span>${l.text}</span></div>`).join("") + "</div>"
+    : "<div class='empty'>Nothing yet.</div>";
+  box.innerHTML = `
+    <div class="dhead"><div class="avatar" style="width:46px;height:46px;border-radius:50%;background:var(--brand);display:grid;place-items:center;font-size:24px">🧑‍✈️</div>
+      <div><b style="font-size:18px">Driver #${d.id}</b> &nbsp;<span class="pill" style="background:${color}22;color:${color}">${STATE_TEXT[d.state]}</span><br>
+      <span class="muted">Now in ${d.place} &middot; ${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}${d.nav ? " · heading " + d.nav.compass + " at 25 km/h" : ""}</span></div></div>
+    ${nowBox(d)}
+    <div class="dstats"><div><b>${d.rides}</b><span>Rides</span></div><div><b>₹${d.earnings}</b><span>Earned</span></div>
+      <div><b>${d.repo_km}</b><span>Empty km (AI)</span></div><div><b>${d.idle_pct}%</b><span>Time idle</span></div>${d.rating !== null ? `<div><b>★ ${d.rating}</b><span>Rider rating</span></div>` : ""}</div>
+    <h4 class="sec">Recent trips (pickup and drop-off times)</h4>${trips}
+    ${d.chat && d.chat.length ? `<h4 class="sec">Live chat with the rider</h4><div class="tl">` +
+      d.chat.map(m => `<div><span>${m.time.slice(4)}</span><span>${m.who === "driver" ? "🚖 Driver: " : m.who === "rider" ? (m.urgent ? "🚨 Rider: " : "🙂 Rider: ") : ""}${esc(m.text)}</span></div>`).join("") + "</div>" : ""}
+    <h4 class="sec">Timeline</h4>${log}`;
+}
+
+function renderRouting(rt) {
+  const sel = $("#routeSel");
+  sel.querySelector('option[value="roads"]').disabled = !rt.available;
+  if (!sel._touched) sel.value = rt.mode;
+  $("#roadInfo").innerHTML = rt.available
+    ? `Cars follow OpenStreetMap roads (${rt.junctions.toLocaleString()} junctions, ${rt.road_km.toLocaleString()} km). ` +
+      (rt.detour_pct !== null ? `Trips are <b>${rt.detour_pct}%</b> longer than straight lines. ` : "") + "Applies on Reset."
+    : "Road map not found. Run <b>python simulator\\step8_roads.py</b> once, then restart. Applies on Reset.";
+}
+
+function renderOps(s) {
+  const m = s.metrics;
+  $("#kIdle").textContent = s.counts.idle;
+  $("#kWait").textContent = s.waiting;
+  $("#kAvg").textContent = m["Avg rider wait (min)"].toFixed(1);
+  $("#kUnmet").textContent = m["Unmet %"].toFixed(1) + "%";
+  $("#kRph").textContent = m["Rides/driver/hour"].toFixed(2);
+  $("#rCount").textContent = s.rec_count;
+  $("#rFollow").textContent = s.follow_rate === null ? "-" : Math.round(100 * s.follow_rate) + "%";
+  $("#rKm").textContent = m["Empty km/driver/day"].toFixed(1);
+  $("#chart").innerHTML = lineChart(s.history);
+
+  if (Date.now() > lockUntil) { $("#swAi").checked = s.ai; $("#swRain").checked = s.rain; }
+  $("#evChips").innerHTML = s.events.map(e => `<span class="chip">🎉 ${e.label}: x${e.mult} (${Math.max(0, e.left)} min left)</span>`).join("");
+
+  const label = {}; ZONES.forEach(z => label[z.id] = z.label);
+  const hot = [...s.zones].sort((a, b) => b.ratio - a.ratio).slice(0, 5);
+  $("#hot").innerHTML = "<table><tr><th>Zone</th><th>Demand/hr</th><th>Idle</th><th>Coming</th><th>Waiting</th></tr>" +
+    hot.map(z => `<tr><td>${label[z.id]}</td><td>${z.pred}</td><td>${z.drivers}</td><td>${z.inbound}</td><td>${z.waiting}</td></tr>`).join("") + "</table>";
+
+  $("#recTable").innerHTML = s.rec_log.length
+    ? "<table><tr><th>Time</th><th>Driver</th><th>Sent to</th><th>Km</th><th>Demand/hr</th><th>Already there</th><th>Result</th></tr>" +
+      s.rec_log.map(r => `<tr><td>${r.time}</td><td>#${r.driver}</td><td>${r.label}</td><td>${r.km}</td><td>${r.pred}</td><td>${r.covered}</td>
+        <td>${r.followed === null ? '<span class="tag p">waiting</span>' : r.followed ? '<span class="tag y">followed</span>' : '<span class="tag n">ignored</span>'}</td></tr>`).join("") + "</table>"
+    : "<div class='empty'>No recommendations yet. Press Play and make sure the AI switch is on.</div>";
+
+  renderRouting(s.routing);
+  renderForecast(s.forecast);
+  renderExplorer(s);
+  renderCompare(s.compare);
+}
+
+function renderCompare(c) {
+  const out = $("#cmpOut");
+  if (!c) { out.innerHTML = ""; return; }
+  const get = n => c.rows.find(r => r.name === n);
+  const u = get("Unmet %"), w = get("Avg rider wait (min)"), r = get("Rides/driver/hour"), k = get("Empty km/driver/day");
+  const cut = x => u.control > 0 ? Math.round(100 * (u.control - x) / u.control) : 0;
+  const has = u.lgbm !== undefined;
+  const bars = (row, fmt, lowerBetter) => {
+    const vals = [["Control", row.control, "#94a3b8"], ["AI · simple", row.ai, null]];
+    if (has) vals.push(["AI · LightGBM", row.lgbm, null]);
+    const mx = Math.max(...vals.map(v => v[1]), 0.001);
+    return `<div class="cmp"><h4>${row.name}</h4>` + vals.map(v => {
+      const better = lowerBetter ? v[1] <= row.control : v[1] >= row.control;
+      return `<div class="bar"><span style="width:96px">${v[0]}</span><i style="width:${190*v[1]/mx}px;background:${v[2] || (better ? "#16a34a" : "#dc2626")}"></i>${fmt(v[1])}</div>`;
+    }).join("") + "</div>";
+  };
+  let head;
+  if (has) {
+    const dd = u.ai - u.lgbm;
+    const verdict = Math.abs(dd) < 0.6 ? "The two forecasters give about the same result: in this simulation the positioning logic matters more than which forecast feeds it."
+      : dd > 0 ? "The LightGBM-driven AI lost fewer riders." : "The simple forecast did slightly better here.";
+    head = `With the AI, ${cut(u.ai)}% fewer riders gave up using the simple forecast (${u.control.toFixed(1)}% → ${u.ai.toFixed(1)}%) and ${cut(u.lgbm)}% fewer using the trained LightGBM model (→ ${u.lgbm.toFixed(1)}%). ${verdict}`;
+  } else head = `With the AI, ${cut(u.ai)}% fewer riders gave up (${u.control.toFixed(1)}% → ${u.ai.toFixed(1)}%). Only the simple forecast was available.`;
+  out.innerHTML = `<div class="headline">${head}</div>
+    <div class="cmpgrid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+      ${bars(u, v => v.toFixed(1) + "%", true)}${bars(w, v => v.toFixed(1) + " min", true)}${bars(r, v => v.toFixed(2), false)}</div>
+    <p class="empty">One simulated day with ${c.drivers} drivers${c.rain ? ", rain on" : ""}, ${c.routing === "roads" ? "cars driving on real roads" : "straight-line distances"}, same riders in every run. This is a simulation built on our own assumptions, not real-world proof. For a firmer answer, run <b>step7_models.py</b> (many random worlds).</p>`;
+}
+
+/* ---------------- polling + wiring ---------------- */
+async function poll() {
+  if (polling) return; polling = true;
+  try {
+    let url = "/api/state?view=" + tab;
+    if (tab === "ops" && selDriver !== null) url += "&driver=" + selDriver;
+    const s = await api(url);
+    S = s; $("#conn").className = "";
+    renderHeader(s);
+    if (views[tab]) views[tab].update(s);
+    tab === "driver" ? renderDriver(s) : renderOps(s);
+  } catch (e) { $("#conn").className = "off"; console.error(e); }
+  polling = false;
+}
+async function act(path, body) { const r = await api(path, body); await poll(); return r; }
+
+function showTab(t) {
+  tab = t;
+  document.querySelectorAll("section.tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + t));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  setTimeout(() => {
+    const v = views[t]; v.map.invalidateSize();
+    if (!v.centered) { v.map.setView(CENTER, 12.4); v.centered = true; }
+  }, 50);
+  poll();
+}
+async function selectDriver(id) {
+  selDriver = id;
+  if (tab !== "ops") showTab("ops");
+  await poll();
+  const m = views.ops.markers[id];
+  if (m) views.ops.map.setView(m._cur, 14.5, {animate: true});
+}
+
+async function init() {
+  const z = await api("/api/zones");
+  ZONES = z.zones; CENTER = z.center;
+  views.driver = new MapView("mapDriver", "driver");
+  views.ops = new MapView("mapOps", "ops");
+  views.driver.centered = true;
+  $("#evZone").innerHTML = ZONES.map(zz => `<option value="${zz.id}">${zz.label}</option>`).join("");
+
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  $("#playBtn").onclick = () => act("/api/control", {playing: !S.playing});
+  document.querySelectorAll("#speedSeg button").forEach(b => b.onclick = () => act("/api/control", {speed: +b.dataset.v}));
+  $("#helpBtn").onclick = () => $("#modal").classList.add("show");
+  $("#startBtn").onclick = () => { $("#modal").classList.remove("show"); localStorage.setItem("cabpilot_seen", "1"); act("/api/control", {playing: true}); };
+
+  $("#onlineBtn").onclick = async () => {
+    const r = await api("/api/online", {online: !S.me.online});
+    if (!r.ok) toast(r.message); await poll();
+  };
+  $("#recWrap").addEventListener("click", e => {
+    if (e.target.closest("#accBtn")) act("/api/accept", {});
+    else if (e.target.closest("#ignBtn")) act("/api/ignore", {});
+    else if (e.target.closest("#accRideBtn")) act("/api/ride/accept", {});
+    else if (e.target.closest("#decBtn")) act("/api/ride/decline", {});
+    else {
+      const b = e.target.closest("[data-act]"); if (!b || !S || !S.me || !S.me.rider) return;
+      if (b.dataset.act === "call") openCall(); else openChat();
+    }
+  });
+  $("#cClose").onclick = closeChat;
+  $("#cCall").onclick = openCall;
+  $("#callEnd").onclick = endCall;
+  $("#callAccept").onclick = acceptIncoming;
+  $("#callDecline").onclick = () => declineIncoming(false);
+  $("#callOpts").addEventListener("click", e => { const bt = e.target.closest("button"); if (bt) respondCall(bt.dataset.id); });
+  const soundLabel = () => { $("#soundBtn").textContent = Snd.on ? "🔊" : "🔇"; $("#soundBtn").classList.toggle("on", !Snd.on); };
+  soundLabel();
+  $("#soundBtn").onclick = () => {
+    Snd.on = !Snd.on; localStorage.setItem("cabpilot_sound", Snd.on ? "1" : "0"); soundLabel();
+    if (!Snd.on) { Voice.stop(); Snd.stopRing(); } else Snd.ding(false);
+  };
+  $("#cSend").onclick = () => sendChat($("#cText").value);
+  $("#cText").addEventListener("keydown", e => { if (e.key === "Enter") sendChat($("#cText").value); });
+  $("#cChips").addEventListener("click", e => {
+    const bt = e.target.closest("button"); if (!bt || !S || !S.me.rider) return;
+    const c = chatChips(S.me.rider, S.me.nav, Date.now() < cancelArmedUntil)[+bt.dataset.i];
+    if (c[1].includes("cancel")) {              // two taps to cancel, so it can't happen by accident
+      if (Date.now() < cancelArmedUntil) { cancelArmedUntil = 0; sendChat(c[1]); }
+      else { cancelArmedUntil = Date.now() + 4000; renderChat(S); setTimeout(() => S && renderChat(S), 4100); }
+    } else sendChat(c[1]);
+  });
+  $("#locate").onclick = () => {
+    const m = S && S.me && views.driver.markers[S.me.id], v = views.driver;
+    v.follow = true; v.followAfter = 0; v.zoomed = true;
+    if (m) v.map.setView(m._cur, 15.5, {animate: true});
+  };
+  $("#dlist").addEventListener("click", e => { const row = e.target.closest(".drow"); if (row) selectDriver(+row.dataset.id); });
+
+  const lockCtl = () => { lockUntil = Date.now() + 1500; };
+  $("#swAi").onchange = e => { lockCtl(); act("/api/control", {ai: e.target.checked}); };
+  $("#swRain").onchange = e => { lockCtl(); act("/api/control", {rain: e.target.checked}); };
+  document.querySelectorAll("#fcSeg button").forEach(bt => bt.onclick = async () => {
+    const r = await api("/api/control", {forecaster: bt.dataset.fc});
+    if (r && r.ok === false) toast(r.error); await poll();
+  });
+  $("#routeSel").onchange = e => { e.target._touched = true; toast("Routing changes when you press Reset"); };
+  $("#evBtn").onclick = () => { act("/api/event", {zone: +$("#evZone").value, mult: 3, minutes: 90}); toast("Event started"); };
+  $("#drvRange").oninput = e => $("#drvVal").textContent = e.target.value;
+  $("#resetBtn").onclick = async () => {
+    await api("/api/reset", {drivers: +$("#drvRange").value, routing: $("#routeSel").value});
+    $("#routeSel")._touched = false;
+    Object.values(views).forEach(v => v.clearMarkers());
+    selDriver = null; lastFeed = null; chatOpen = false;
+    if (call.active) closeCallUI();
+    $("#chat").style.display = "none";
+    toast("New world created"); await poll();
+  };
+  document.querySelectorAll("[data-skip]").forEach(b => b.onclick = () => act("/api/step", {minutes: +b.dataset.skip}));
+  $("#cmpBtn").onclick = async () => {
+    $("#cmpBtn").disabled = true; $("#cmpBtn").textContent = "Simulating (3 runs)...";
+    try { await api("/api/compare", {}); } finally { $("#cmpBtn").disabled = false; $("#cmpBtn").textContent = "Run 1-day test"; }
+    await poll();
+  };
+
+  if (!localStorage.getItem("cabpilot_seen")) $("#modal").classList.add("show");
+  requestAnimationFrame(frame);
+  await poll();
+  setInterval(poll, POLL_MS);
+}
+init();
+setTimeout(()=>{const p=document.getElementById("pre");if(p)p.remove()},2800);
+</script>
+</body>
+</html>

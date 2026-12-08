@@ -1,0 +1,8 @@
+
+fastapi
+uvicorn
+numpy
+pandas
+h3
+scipy
+lightgbm
